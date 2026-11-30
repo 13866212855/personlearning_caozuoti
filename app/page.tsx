@@ -327,7 +327,9 @@ export default function StudentExamsHomePage() {
                     effectiveSubjectFilter === sid
                       ? sid === 'gt'
                         ? 'bg-white text-teal-700 shadow-xs'
-                        : 'bg-white text-sky-700 shadow-xs'
+                        : sid === 'math2'
+                          ? 'bg-white text-indigo-700 shadow-xs'
+                          : 'bg-white text-sky-700 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >

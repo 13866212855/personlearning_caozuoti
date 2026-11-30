@@ -1,18 +1,23 @@
 import type {
+  CalculusLabState,
   Checkpoint,
   CheckpointResult,
   CircuitState,
+  ConicLabState,
   ControlSystemState,
   CraftProcessState,
   DatabaseState,
   ExcelState,
   FileState,
   GradeResult,
+  ProbStatLabState,
   PythonState,
   QuestionType,
+  SequenceLabState,
   SimulatorState,
   Sketch3ViewState,
   SketchLine,
+  SpaceVectorState,
   StructureState,
   WebState,
   WordState,
@@ -27,6 +32,19 @@ import {
   evaluateCircuit,
   evaluateStructure,
 } from '../../lib/gtEvaluators';
+import {
+  areEquationsEqual,
+  areMathExprEqual,
+  areMathSetsEqual,
+  dotVec3,
+  evaluateMathExpr,
+  isOrthogonalBasis,
+  normVec3,
+  parseAxisDirection,
+  projectPointToBasis,
+  subVec3,
+  type Vec3,
+} from '../../lib/mathEval';
 import { checkPythonSyntax, runPythonTestCases } from '../utils/pythonRunner';
 import { runSqlInMemory } from '../utils/sqlRunner';
 
@@ -1524,6 +1542,705 @@ function gradeCraftCheckpoint(
   };
 }
 
+function resolveSpaceFrame(state: SpaceVectorState): {
+  valid: boolean;
+  vertexMap: Map<string, Vec3>;
+  origin: Vec3 | null;
+  ux: Vec3 | null;
+  uy: Vec3 | null;
+  uz: Vec3 | null;
+} {
+  const vertexMap = new Map<string, Vec3>();
+  for (const v of Array.isArray(state?.vertices) ? state.vertices : []) {
+    vertexMap.set(v.label, { x: v.x, y: v.y, z: v.z });
+  }
+  const origin = vertexMap.get(String(state?.selectedOrigin || '').trim()) || null;
+  const ux = parseAxisDirection(state?.axisMapping?.x || '', vertexMap);
+  const uy = parseAxisDirection(state?.axisMapping?.y || '', vertexMap);
+  const uz = parseAxisDirection(state?.axisMapping?.z || '', vertexMap);
+  const valid = Boolean(origin && ux && uy && uz && isOrthogonalBasis(ux, uy, uz));
+  return { valid, vertexMap, origin, ux, uy, uz };
+}
+
+function parseCoordInput(
+  raw?: { x?: string; y?: string; z?: string }
+): Vec3 | null {
+  if (!raw) return null;
+  const x = evaluateMathExpr(String(raw.x || ''));
+  const y = evaluateMathExpr(String(raw.y || ''));
+  const z = evaluateMathExpr(String(raw.z || ''));
+  if (x === null || y === null || z === null) return null;
+  return { x, y, z };
+}
+
+function approxEq(a: number, b: number, tol = 1e-4): boolean {
+  return Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+}
+
+function gradeSpaceVectorCheckpoint(
+  cp: Checkpoint,
+  state: SpaceVectorState
+): CheckpointResult {
+  const p = cp.params || {};
+  let passed = false;
+  let feedback = '';
+  const frame = resolveSpaceFrame(state);
+
+  switch (cp.ruleType) {
+    case 'space_origin_axes': {
+      const allowedOrigins = Array.isArray(p.allowedOrigins)
+        ? p.allowedOrigins.map((o) => String(o).trim())
+        : null;
+      if (!state?.selectedOrigin) {
+        feedback = '尚未选择空间直角坐标系的原点 O。';
+        break;
+      }
+      if (allowedOrigins && !allowedOrigins.includes(state.selectedOrigin)) {
+        feedback = `原点 O 建议选在具备三条两两垂直棱交点处（${allowedOrigins.join(' 或 ')}）。`;
+        break;
+      }
+      if (!frame.ux || !frame.uy || !frame.uz) {
+        feedback = '请先从下拉框中选齐 x 轴、y 轴、z 轴对应的棱方向。';
+        break;
+      }
+      if (!frame.valid) {
+        feedback = '当前选定的 x、y、z 三条坐标轴方向不满足两两互相垂直，请重新核对垂直关系。';
+        break;
+      }
+      passed = true;
+      feedback = `空间直角坐标系建系正确（以 ${state.selectedOrigin} 为原点，三轴两两垂直）。`;
+      break;
+    }
+
+    case 'space_point_coord': {
+      const ptLabel = String(p.pointLabel || '').trim();
+      const studentCoordRaw = state?.pointCoords?.[ptLabel];
+      const studentVec = parseCoordInput(studentCoordRaw);
+      if (!studentVec) {
+        feedback = `点 ${ptLabel} 的坐标 (${studentCoordRaw?.x || '?'}, ${studentCoordRaw?.y || '?'}, ${studentCoordRaw?.z || '?'}) 填写不完整或格式无法解析。`;
+        break;
+      }
+
+      // 动态支持不同建系原点的等价换算
+      let targetCanonical: Vec3 | null = frame.vertexMap.get(ptLabel) || null;
+      if (!targetCanonical && Array.isArray(p.midpointOf) && p.midpointOf.length === 2) {
+        const va = frame.vertexMap.get(String(p.midpointOf[0]));
+        const vb = frame.vertexMap.get(String(p.midpointOf[1]));
+        if (va && vb) {
+          targetCanonical = {
+            x: (va.x + vb.x) / 2,
+            y: (va.y + vb.y) / 2,
+            z: (va.z + vb.z) / 2,
+          };
+        }
+      }
+
+      if (frame.valid && frame.origin && frame.ux && frame.uy && frame.uz && targetCanonical) {
+        const expectedInStudentFrame = projectPointToBasis(
+          targetCanonical,
+          frame.origin,
+          frame.ux,
+          frame.uy,
+          frame.uz
+        );
+        if (
+          expectedInStudentFrame &&
+          approxEq(studentVec.x, expectedInStudentFrame.x) &&
+          approxEq(studentVec.y, expectedInStudentFrame.y) &&
+          approxEq(studentVec.z, expectedInStudentFrame.z)
+        ) {
+          passed = true;
+          feedback = `点 ${ptLabel} 在当前坐标系下的坐标 (${studentCoordRaw?.x}, ${studentCoordRaw?.y}, ${studentCoordRaw?.z}) 正确。`;
+          break;
+        }
+        if (expectedInStudentFrame) {
+          feedback = `点 ${ptLabel} 坐标有误：在当前所选坐标系下应为 (${Number(expectedInStudentFrame.x.toFixed(3))}, ${Number(expectedInStudentFrame.y.toFixed(3))}, ${Number(expectedInStudentFrame.z.toFixed(3))})。`;
+          break;
+        }
+      }
+
+      const expObj =
+        p.expected && typeof p.expected === 'object'
+          ? (p.expected as { x?: string; y?: string; z?: string })
+          : null;
+      if (
+        expObj &&
+        areMathExprEqual(String(studentCoordRaw?.x || ''), String(expObj.x || '')) &&
+        areMathExprEqual(String(studentCoordRaw?.y || ''), String(expObj.y || '')) &&
+        areMathExprEqual(String(studentCoordRaw?.z || ''), String(expObj.z || ''))
+      ) {
+        passed = true;
+        feedback = `点 ${ptLabel} 坐标填写正确。`;
+      } else {
+        feedback = `点 ${ptLabel} 坐标与建系结果不符，请结合棱长与中点公式重新核对。`;
+      }
+      break;
+    }
+
+    case 'space_vector_value': {
+      const vecKey = String(p.vectorKey || 'n').trim();
+      const studentVecRaw = state?.computedVectors?.[vecKey];
+      const studentVec = parseCoordInput(studentVecRaw);
+      if (!studentVec) {
+        feedback = `向量 ${vecKey} 的分量尚未填写完整。`;
+        break;
+      }
+
+      if (
+        p.kind === 'normal' &&
+        Array.isArray(p.planePoints) &&
+        p.planePoints.length === 3 &&
+        frame.valid &&
+        frame.origin &&
+        frame.ux &&
+        frame.uy &&
+        frame.uz
+      ) {
+        const [aName, bName, cName] = p.planePoints.map((x) => String(x));
+        const va0 = frame.vertexMap.get(aName);
+        const vb0 = frame.vertexMap.get(bName);
+        const vc0 = frame.vertexMap.get(cName);
+        if (va0 && vb0 && vc0) {
+          const va = projectPointToBasis(va0, frame.origin, frame.ux, frame.uy, frame.uz)!;
+          const vb = projectPointToBasis(vb0, frame.origin, frame.ux, frame.uy, frame.uz)!;
+          const vc = projectPointToBasis(vc0, frame.origin, frame.ux, frame.uy, frame.uz)!;
+          const e1 = subVec3(vb, va);
+          const e2 = subVec3(vc, va);
+          const nNorm = normVec3(studentVec);
+          if (nNorm < 1e-6) {
+            feedback = `法向量 ${vecKey} 不能为零向量 (0,0,0)。`;
+            break;
+          }
+          const d1 = dotVec3(studentVec, e1);
+          const d2 = dotVec3(studentVec, e2);
+          if (Math.abs(d1) < 1e-3 && Math.abs(d2) < 1e-3) {
+            passed = true;
+            feedback = `平面 ${aName}${bName}${cName} 的法向量 ${vecKey} = (${studentVecRaw?.x}, ${studentVecRaw?.y}, ${studentVecRaw?.z}) 满足正交条件！`;
+          } else {
+            feedback = `法向量 ${vecKey} 与平面 ${aName}${bName}${cName} 内两向量点积不为 0，请重新解方程组。`;
+          }
+          break;
+        }
+      }
+
+      if (p.from && p.to && frame.valid && frame.origin && frame.ux && frame.uy && frame.uz) {
+        const vf0 = frame.vertexMap.get(String(p.from));
+        const vt0 = frame.vertexMap.get(String(p.to));
+        if (vf0 && vt0) {
+          const vf = projectPointToBasis(vf0, frame.origin, frame.ux, frame.uy, frame.uz)!;
+          const vt = projectPointToBasis(vt0, frame.origin, frame.ux, frame.uy, frame.uz)!;
+          const diff = subVec3(vt, vf);
+          if (
+            approxEq(studentVec.x, diff.x) &&
+            approxEq(studentVec.y, diff.y) &&
+            approxEq(studentVec.z, diff.z)
+          ) {
+            passed = true;
+            feedback = `向量 ${vecKey} 坐标正确。`;
+          } else {
+            feedback = `向量 ${vecKey} 应等于终点减去起点坐标。`;
+          }
+          break;
+        }
+      }
+
+      const expObj =
+        p.expected && typeof p.expected === 'object'
+          ? (p.expected as { x?: string; y?: string; z?: string })
+          : null;
+      if (expObj) {
+        const expVec = parseCoordInput(expObj);
+        if (expVec && p.kind === 'normal') {
+          const nNorm = normVec3(studentVec);
+          const eNorm = normVec3(expVec);
+          if (nNorm > 1e-6 && eNorm > 1e-6) {
+            const cos = Math.abs(dotVec3(studentVec, expVec)) / (nNorm * eNorm);
+            passed = Math.abs(cos - 1) < 1e-4;
+          }
+        } else if (expVec) {
+          passed =
+            approxEq(studentVec.x, expVec.x) &&
+            approxEq(studentVec.y, expVec.y) &&
+            approxEq(studentVec.z, expVec.z);
+        }
+      }
+      feedback = passed
+        ? `向量 ${vecKey} 计算正确。`
+        : `向量 ${vecKey} 分量不匹配，请核对坐标差或法向量方程。`;
+      break;
+    }
+
+    case 'space_angle_distance': {
+      const exp = String(p.expected || '').trim();
+      const act = String(state?.angleAnswer || '').trim();
+      if (!act) {
+        feedback = '尚未填写空间角/距离最终结果。';
+        break;
+      }
+      passed = areMathExprEqual(act, exp, []);
+      feedback = passed
+        ? `最终计算结果 ${act} 正确！`
+        : `最终结果「${act}」与正确数值不符（提示：可用 sqrt(...) 或 √ 表示根号）。`;
+      break;
+    }
+
+    default:
+      feedback = `未知的空间向量判分规则: ${cp.ruleType}`;
+  }
+
+  return {
+    checkpointId: cp.id,
+    stepIndex: cp.stepIndex,
+    description: cp.description,
+    maxScore: cp.score,
+    earnedScore: passed ? cp.score : 0,
+    passed,
+    feedback,
+  };
+}
+
+function gradeConicLabCheckpoint(
+  cp: Checkpoint,
+  state: ConicLabState
+): CheckpointResult {
+  const p = cp.params || {};
+  let passed = false;
+  let feedback = '';
+
+  switch (cp.ruleType) {
+    case 'conic_mark_points': {
+      const expectedPoints = Array.isArray(p.expectedPoints)
+        ? (p.expectedPoints as Array<{ label?: string; x: number; y: number }>)
+        : [];
+      const actualPoints = Array.isArray(state?.markedPoints) ? state.markedPoints : [];
+      if (expectedPoints.length === 0) {
+        passed = actualPoints.length > 0;
+        feedback = passed ? '已标出曲线关键点。' : '尚未在坐标系上标出关键点。';
+        break;
+      }
+      const missing: string[] = [];
+      for (const ep of expectedPoints) {
+        const hit = actualPoints.some(
+          (ap) => Math.abs(ap.x - Number(ep.x)) <= 0.15 && Math.abs(ap.y - Number(ep.y)) <= 0.15
+        );
+        if (!hit) {
+          missing.push(`${ep.label || '关键点'}(${ep.x},${ep.y})`);
+        }
+      }
+      passed = missing.length === 0;
+      feedback = passed
+        ? '坐标系上的焦点/顶点位置标记准确。'
+        : `尚未在坐标平面正确标出：${missing.join('、')}。`;
+      break;
+    }
+
+    case 'conic_geometry_params': {
+      const errs: string[] = [];
+      if (p.paramA !== undefined && !areMathExprEqual(state.paramA, String(p.paramA), [])) {
+        errs.push(`几何量 a/p/r（当前为「${state.paramA || '空'}」）`);
+      }
+      if (p.paramB !== undefined && !areMathExprEqual(state.paramB, String(p.paramB), [])) {
+        errs.push(`几何量 b（当前为「${state.paramB || '空'}」）`);
+      }
+      if (p.paramC !== undefined && !areMathExprEqual(state.paramC, String(p.paramC), [])) {
+        errs.push(`半焦距 c（当前为「${state.paramC || '空'}」）`);
+      }
+      if (p.eccentricity !== undefined && !areMathExprEqual(state.eccentricity, String(p.eccentricity), [])) {
+        errs.push(`离心率 e（当前为「${state.eccentricity || '空'}」）`);
+      }
+      if (p.directrixValue !== undefined) {
+        const dirOk =
+          areEquationsEqual(state.directrixValue, String(p.directrixValue), ['x', 'y']) ||
+          areMathExprEqual(state.directrixValue, String(p.directrixValue), []);
+        if (!dirOk) {
+          errs.push(`准线方程（当前为「${state.directrixValue || '空'}」）`);
+        }
+      }
+      if (p.asymptoteSlope !== undefined && !areMathExprEqual(state.asymptoteSlope, String(p.asymptoteSlope), [])) {
+        errs.push(`渐近线斜率（当前为「${state.asymptoteSlope || '空'}」）`);
+      }
+      passed = errs.length === 0;
+      feedback = passed
+        ? '圆锥曲线核心几何量（a, b, c, e / 准线渐近线）设置正确。'
+        : `以下参数尚需核对：${errs.join('、')}。`;
+      break;
+    }
+
+    case 'conic_standard_equation': {
+      const expEq = String(p.expectedEquation || '').trim();
+      const actEq = String(state?.standardEquation || '').trim();
+      if (!actEq) {
+        feedback = '尚未填写圆锥曲线/圆的标准方程。';
+        break;
+      }
+      passed = areEquationsEqual(actEq, expEq, ['x', 'y']);
+      feedback = passed
+        ? `标准方程「${actEq}」等价验证通过！`
+        : `所填方程「${actEq}」与目标曲线方程不符，请检查焦点轴位置与分母 a²、b²。`;
+      break;
+    }
+
+    case 'conic_discriminant_chord': {
+      const errs: string[] = [];
+      if (p.expectedDelta !== undefined) {
+        const expD = String(p.expectedDelta).trim();
+        const actD = String(state.discriminantDelta || '').trim();
+        const cmpNorm = (s: string) => s.replace(/\s+/g, '').replace(/＞/g, '>').replace(/＜/g, '<');
+        const ok =
+          cmpNorm(actD) === cmpNorm(expD) ||
+          areMathExprEqual(actD, expD, []);
+        if (!ok) {
+          errs.push(`判别式 Δ（当前「${actD || '空'}」）`);
+        }
+      }
+      if (p.expectedChord !== undefined) {
+        if (!areMathExprEqual(state.chordLength, String(p.expectedChord), [])) {
+          errs.push(`弦长结果（当前「${state.chordLength || '空'}」）`);
+        }
+      }
+      passed = errs.length === 0;
+      feedback = passed
+        ? '联立判别式与弦长公式计算准确！'
+        : `请检查：${errs.join('、')}（提示：弦长可用 sqrt(...) 表示根号）。`;
+      break;
+    }
+
+    default:
+      feedback = `未知的圆锥曲线判分规则: ${cp.ruleType}`;
+  }
+
+  return {
+    checkpointId: cp.id,
+    stepIndex: cp.stepIndex,
+    description: cp.description,
+    maxScore: cp.score,
+    earnedScore: passed ? cp.score : 0,
+    passed,
+    feedback,
+  };
+}
+
+function gradeCalculusLabCheckpoint(
+  cp: Checkpoint,
+  state: CalculusLabState
+): CheckpointResult {
+  const p = cp.params || {};
+  let passed = false;
+  let feedback = '';
+
+  switch (cp.ruleType) {
+    case 'calculus_derivative': {
+      const errs: string[] = [];
+      const expDeriv = String(p.expectedDerivative || '').trim();
+      if (expDeriv && !areMathExprEqual(state.derivativeExpr, expDeriv, ['x'])) {
+        errs.push(`导函数 f'(x) 表达式（当前「${state.derivativeExpr || '空'}」）`);
+      }
+      if (p.expectedCriticalPoints !== undefined) {
+        if (!areMathSetsEqual(state.criticalPoints, String(p.expectedCriticalPoints))) {
+          errs.push(`驻点 x 值（当前「${state.criticalPoints || '空'}」，多个值用逗号隔开）`);
+        }
+      }
+      passed = errs.length === 0;
+      feedback = passed
+        ? "导函数 f'(x) 求解及驻点定位准确！"
+        : `请重新核对：${errs.join('、')}。`;
+      break;
+    }
+
+    case 'calculus_sign_table': {
+      const expRows = Array.isArray(p.expectedRows)
+        ? (p.expectedRows as Array<{ fPrimeSign: string; monotonicity: string; extremumType?: string }>)
+        : [];
+      const actualRows = Array.isArray(state?.signTable) ? state.signTable : [];
+      if (expRows.length === 0 || actualRows.length < expRows.length) {
+        feedback = '导数符号与单调区间表尚未填写完整。';
+        break;
+      }
+      const mismatches: string[] = [];
+      expRows.forEach((er, idx) => {
+        const ar = actualRows[idx];
+        const label = ar?.intervalLabel || `第 ${idx + 1} 栏`;
+        if (!ar) {
+          mismatches.push(label);
+          return;
+        }
+        if (ar.fPrimeSign !== er.fPrimeSign || ar.monotonicity !== er.monotonicity) {
+          mismatches.push(`${label} 的正负号或增减箭头`);
+        } else if (er.extremumType && er.extremumType !== 'none' && ar.extremumType !== er.extremumType) {
+          mismatches.push(`${label} 的极值属性`);
+        }
+      });
+      passed = mismatches.length === 0;
+      feedback = passed
+        ? '导数符号表、单调区间与极值判定全部正确！'
+        : `以下区间的判断有误或未填：${mismatches.join('、')}。`;
+      break;
+    }
+
+    case 'calculus_tangent_line': {
+      const errs: string[] = [];
+      if (p.expectedPointX !== undefined && !areMathExprEqual(state.tangentPointX, String(p.expectedPointX), [])) {
+        errs.push(`切点横坐标（当前「${state.tangentPointX || '空'}」）`);
+      }
+      const expEq = String(p.expectedEquation || '').trim();
+      if (expEq && !areEquationsEqual(state.tangentEquation, expEq, ['x', 'y'])) {
+        errs.push(`切线方程（当前「${state.tangentEquation || '空'}」）`);
+      }
+      passed = errs.length === 0;
+      feedback = passed
+        ? `切线方程「${state.tangentEquation}」求解正确！`
+        : `切线求解有误，请核对：${errs.join('、')}。`;
+      break;
+    }
+
+    case 'calculus_extrema_bounds': {
+      const errs: string[] = [];
+      if (p.localMax !== undefined && !areMathExprEqual(state.localMax, String(p.localMax), [])) {
+        errs.push(`极大值（当前「${state.localMax || '空'}」）`);
+      }
+      if (p.localMin !== undefined && !areMathExprEqual(state.localMin, String(p.localMin), [])) {
+        errs.push(`极小值（当前「${state.localMin || '空'}」）`);
+      }
+      if (p.intervalMax !== undefined && !areMathExprEqual(state.intervalMax, String(p.intervalMax), [])) {
+        errs.push(`闭区间最大值（当前「${state.intervalMax || '空'}」）`);
+      }
+      if (p.intervalMin !== undefined && !areMathExprEqual(state.intervalMin, String(p.intervalMin), [])) {
+        errs.push(`闭区间最小值（当前「${state.intervalMin || '空'}」）`);
+      }
+      passed = errs.length === 0;
+      feedback = passed
+        ? '函数极值与闭区间最值结论完全正确！'
+        : `以下结果与正确值不符：${errs.join('、')}（提示：先比较极值点与区间端点函数值）。`;
+      break;
+    }
+
+    default:
+      feedback = `未知的导数微积分判分规则: ${cp.ruleType}`;
+  }
+
+  return {
+    checkpointId: cp.id,
+    stepIndex: cp.stepIndex,
+    description: cp.description,
+    maxScore: cp.score,
+    earnedScore: passed ? cp.score : 0,
+    passed,
+    feedback,
+  };
+}
+
+function gradeSequenceLabCheckpoint(
+  cp: Checkpoint,
+  state: SequenceLabState
+): CheckpointResult {
+  const p = cp.params || {};
+  let passed = false;
+  let feedback = '';
+
+  switch (cp.ruleType) {
+    case 'sequence_first_terms': {
+      const exp = Array.isArray(p.expectedTerms) ? p.expectedTerms.map(String) : [];
+      const act = Array.isArray(state?.firstTerms) ? state.firstTerms : [];
+      const wrongIdx: number[] = [];
+      exp.forEach((ev, idx) => {
+        if (!areMathExprEqual(String(act[idx] || ''), ev, [])) {
+          wrongIdx.push(idx + 1);
+        }
+      });
+      passed = exp.length > 0 && wrongIdx.length === 0;
+      feedback = passed
+        ? '数列前 4 项递推试算全部正确！'
+        : `第 ${wrongIdx.join('、')} 项试算值有误，请代入递推关系逐步检验。`;
+      break;
+    }
+
+    case 'sequence_method_transform': {
+      const errs: string[] = [];
+      if (p.expectedMethod && state.methodChoice !== p.expectedMethod) {
+        errs.push(`推演方法应选「${p.expectedMethod}」`);
+      }
+      const aux = String(state.auxiliaryTransform || '').trim();
+      if (Array.isArray(p.keywords) && p.keywords.length > 0) {
+        const cleanAux = aux.replace(/\s+/g, '');
+        const hit = p.keywords.every((k) => cleanAux.includes(String(k).replace(/\s+/g, '')));
+        if (!hit) {
+          errs.push(`辅助构造或公差/公比关系未写出关键特征（需体现：${p.keywords.join('、')}）`);
+        }
+      }
+      passed = errs.length === 0;
+      feedback = passed
+        ? `通项构造思路（${state.methodChoice}）正确。`
+        : errs.join('；');
+      break;
+    }
+
+    case 'sequence_general_term': {
+      const exp = String(p.expectedExpr || '').trim();
+      const act = String(state?.generalTermExpr || '').trim();
+      if (!act) {
+        feedback = '尚未填写数列通项公式 a_n。';
+        break;
+      }
+      passed = areMathExprEqual(act, exp, ['n']);
+      feedback = passed
+        ? `通项公式 a_n = ${act} 经 n=1..7 验证完全一致！`
+        : `通项公式「${act}」与递推前几项检验结果不符（请用 n 作为项数变量）。`;
+      break;
+    }
+
+    case 'sequence_sum_expr': {
+      const errs: string[] = [];
+      if (p.expectedStrategy && state.sumStrategy !== p.expectedStrategy) {
+        errs.push(`求和方法应选「${p.expectedStrategy}」`);
+      }
+      const exp = String(p.expectedExpr || '').trim();
+      const act = String(state?.sumExpr || '').trim();
+      if (exp && !areMathExprEqual(act, exp, ['n'])) {
+        errs.push(`前 n 项和 S_n 表达式「${act || '空'}」检验未通过`);
+      }
+      passed = errs.length === 0;
+      feedback = passed
+        ? `前 n 项和 S_n = ${act} 验证完全正确！`
+        : errs.join('；');
+      break;
+    }
+
+    default:
+      feedback = `未知的数列判分规则: ${cp.ruleType}`;
+  }
+
+  return {
+    checkpointId: cp.id,
+    stepIndex: cp.stepIndex,
+    description: cp.description,
+    maxScore: cp.score,
+    earnedScore: passed ? cp.score : 0,
+    passed,
+    feedback,
+  };
+}
+
+function gradeProbStatLabCheckpoint(
+  cp: Checkpoint,
+  state: ProbStatLabState
+): CheckpointResult {
+  const p = cp.params || {};
+  let passed = false;
+  let feedback = '';
+
+  switch (cp.ruleType) {
+    case 'prob_dist_sum_one': {
+      const cols = Array.isArray(state?.distTable) ? state.distTable : [];
+      if (cols.length === 0) {
+        feedback = '分布列为空，请填写概率值。';
+        break;
+      }
+      const vals = cols.map((c) => evaluateMathExpr(c.probExpr));
+      if (vals.some((v) => v === null || v < -1e-6 || v > 1 + 1e-6)) {
+        feedback = '分布列中存在无法识别或超出 [0, 1] 范围的概率值。';
+        break;
+      }
+      const sum = (vals as number[]).reduce((acc, v) => acc + v, 0);
+      if (Math.abs(sum - 1) > 1e-3) {
+        feedback = `分布列概率之和当前为 ${sum.toFixed(4)}，不满足归一化条件 ∑P_i = 1。`;
+        break;
+      }
+      if (Array.isArray(p.expectedProbs)) {
+        const expProbs = p.expectedProbs.map(String);
+        const badCols: string[] = [];
+        expProbs.forEach((ep, idx) => {
+          const col = cols[idx];
+          if (!col || !areMathExprEqual(col.probExpr, ep, [])) {
+            badCols.push(`X=${col?.xLabel ?? idx}`);
+          }
+        });
+        if (badCols.length > 0) {
+          feedback = `分布列中 ${badCols.join('、')} 对应的概率取值有误。`;
+          break;
+        }
+      }
+      passed = true;
+      feedback = '分布列各项概率准确且满足 ∑P_i = 1！';
+      break;
+    }
+
+    case 'prob_expectation_variance': {
+      const errs: string[] = [];
+      if (p.expectedE !== undefined && !areMathExprEqual(state.expectationExpr, String(p.expectedE), [])) {
+        errs.push(`数学期望 E(X)（当前「${state.expectationExpr || '空'}」）`);
+      }
+      if (p.expectedD !== undefined && !areMathExprEqual(state.varianceExpr, String(p.expectedD), [])) {
+        errs.push(`方差 D(X)（当前「${state.varianceExpr || '空'}」）`);
+      }
+      passed = errs.length === 0;
+      feedback = passed
+        ? '期望 E(X) 与方差 D(X) 计算完全正确！'
+        : `请重新核对：${errs.join('、')}（提示：可用分数如 3/2 或小数填写）。`;
+      break;
+    }
+
+    case 'stat_linear_regression': {
+      const errs: string[] = [];
+      if (p.xBar !== undefined && !areMathExprEqual(state.xBar, String(p.xBar), [])) {
+        errs.push(`样本均值 x̄（当前「${state.xBar || '空'}」）`);
+      }
+      if (p.yBar !== undefined && !areMathExprEqual(state.yBar, String(p.yBar), [])) {
+        errs.push(`样本均值 ȳ（当前「${state.yBar || '空'}」）`);
+      }
+      if (p.slopeB !== undefined && !areMathExprEqual(state.regSlopeB, String(p.slopeB), [])) {
+        errs.push(`回归系数 b̂（当前「${state.regSlopeB || '空'}」）`);
+      }
+      if (p.interceptA !== undefined && !areMathExprEqual(state.regInterceptA, String(p.interceptA), [])) {
+        errs.push(`截距 â（当前「${state.regInterceptA || '空'}」）`);
+      }
+      if (p.expectedEquation !== undefined && !areEquationsEqual(state.regEquation, String(p.expectedEquation), ['x', 'y'])) {
+        errs.push(`回归直线方程（当前「${state.regEquation || '空'}」）`);
+      }
+      if (p.predictedY !== undefined && !areMathExprEqual(state.predictedY, String(p.predictedY), [])) {
+        errs.push(`预测值 ŷ（当前「${state.predictedY || '空'}」）`);
+      }
+      passed = errs.length === 0;
+      feedback = passed
+        ? '样本中心、经验回归方程与预测结果全部正确！'
+        : `以下计算结果尚有偏差：${errs.join('、')}（提示：回归直线必过样本中心点 (x̄, ȳ)）。`;
+      break;
+    }
+
+    case 'stat_chi2_independence': {
+      const errs: string[] = [];
+      if (p.expectedChi2 !== undefined) {
+        const actChi = evaluateMathExpr(state.chi2Value);
+        const expChi = evaluateMathExpr(String(p.expectedChi2));
+        const tol = typeof p.tolerance === 'number' ? p.tolerance : 0.05;
+        if (actChi === null || expChi === null || Math.abs(actChi - expChi) > tol) {
+          errs.push(`χ² 统计量数值（当前「${state.chi2Value || '空'}」）`);
+        }
+      }
+      if (p.expectedConclusion && state.independenceConclusion !== p.expectedConclusion) {
+        errs.push(`独立性检验结论应选「${p.expectedConclusion}」`);
+      }
+      passed = errs.length === 0;
+      feedback = passed
+        ? '独立性检验 χ² 计算与显著性结论完全正确！'
+        : errs.join('；');
+      break;
+    }
+
+    default:
+      feedback = `未知的概率统计判分规则: ${cp.ruleType}`;
+  }
+
+  return {
+    checkpointId: cp.id,
+    stepIndex: cp.stepIndex,
+    description: cp.description,
+    maxScore: cp.score,
+    earnedScore: passed ? cp.score : 0,
+    passed,
+    feedback,
+  };
+}
+
 export function gradeAnswerDeterministic(
   type: QuestionType,
   checkpoints: Checkpoint[],
@@ -1556,6 +2273,16 @@ export function gradeAnswerDeterministic(
       res = gradeControlCheckpoint(cp, answer as ControlSystemState);
     } else if (type === 'craft') {
       res = gradeCraftCheckpoint(cp, answer as CraftProcessState);
+    } else if (type === 'space_vector') {
+      res = gradeSpaceVectorCheckpoint(cp, answer as SpaceVectorState);
+    } else if (type === 'conic_lab') {
+      res = gradeConicLabCheckpoint(cp, answer as ConicLabState);
+    } else if (type === 'calculus_lab') {
+      res = gradeCalculusLabCheckpoint(cp, answer as CalculusLabState);
+    } else if (type === 'sequence_lab') {
+      res = gradeSequenceLabCheckpoint(cp, answer as SequenceLabState);
+    } else if (type === 'prob_stat_lab') {
+      res = gradeProbStatLabCheckpoint(cp, answer as ProbStatLabState);
     } else {
       res = gradeFileCheckpoint(cp, answer as FileState);
     }

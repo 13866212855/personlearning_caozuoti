@@ -702,7 +702,7 @@ router.get('/knowledge-points', (req: AuthedRequest, res) => {
   const subjectId = String(req.query.subjectId || '');
   const where = ['(is_system = 1 OR owner_id = ?)'];
   const args: unknown[] = [req.teacher!.id];
-  if (subjectId && ['it', 'gt'].includes(subjectId)) {
+  if (subjectId && ['it', 'gt', 'math2'].includes(subjectId)) {
     where.push('subject_id = ?');
     args.push(subjectId);
   }
@@ -913,7 +913,7 @@ router.get('/questions', (req: AuthedRequest, res) => {
     args.push(req.teacher!.id);
   }
 
-  if (subjectId && ['it', 'gt'].includes(subjectId)) {
+  if (subjectId && ['it', 'gt', 'math2'].includes(subjectId)) {
     where.push('q.subject_id = ?');
     args.push(subjectId);
   }
@@ -1298,7 +1298,7 @@ router.post('/questions/assign', (req: AuthedRequest, res) => {
 // ==================== 4. Teacher Exam Management ====================
 router.post('/exams/auto-pick', (req: AuthedRequest, res) => {
   const schema = z.object({
-    subjectId: z.enum(['it', 'gt', '']).default(''),
+    subjectId: z.enum(['it', 'gt', 'math2', '']).default(''),
     type: z.enum(QUESTION_TYPE_FILTER_ENUM).default(''),
     difficulty: z.enum(['基础', '中等', '提高', '']).default(''),
     knowledgePoint: z.string().default(''),
@@ -1397,7 +1397,7 @@ router.get('/exams', (req: AuthedRequest, res) => {
     where.push('status = ?');
     args.push(statusFilter);
   }
-  if (subjectFilter && ['it', 'gt'].includes(subjectFilter)) {
+  if (subjectFilter && ['it', 'gt', 'math2'].includes(subjectFilter)) {
     where.push('subject_id = ?');
     args.push(subjectFilter);
   }

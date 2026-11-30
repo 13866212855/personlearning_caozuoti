@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { getDb, rowToQuestion } from '../db';
+import { getDb, getPublicSubjectsConfig, rowToQuestion } from '../db';
 import { gradeAnswerDeterministic } from '../grader';
 import { type AuthedRequest, requireStudentAuth } from '../middleware/auth';
 import type { ExamQuestionResult, SimulatorState } from '../types';
@@ -59,7 +59,7 @@ router.get('/', (req: AuthedRequest, res) => {
   const student = req.student!;
   const nowMs = Date.now();
 
-  const examRows = db
+  const allExamRows = db
     .prepare(
       `SELECT DISTINCT e.*, u.real_name as teacher_name, u.username as teacher_username
        FROM exams e
@@ -75,6 +75,12 @@ router.get('/', (req: AuthedRequest, res) => {
     .all(student.id, student.classId || '__none__') as Array<
     Record<string, unknown>
   >;
+
+  const subjectsCfg = getPublicSubjectsConfig(db);
+  const enabledSubjectIds = new Set(subjectsCfg.enabledSubjects.map((s) => s.id));
+  const examRows = allExamRows.filter((e) =>
+    enabledSubjectIds.has(String(e.subject_id || 'it') as 'it' | 'gt' | 'math2')
+  );
 
   const pending: Array<Record<string, unknown>> = [];
   const inProgress: Array<Record<string, unknown>> = [];

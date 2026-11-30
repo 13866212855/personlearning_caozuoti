@@ -310,6 +310,7 @@ export default function AdminQuestionsTab() {
           <option value="">全部学科</option>
           <option value="it">高中信息技术</option>
           <option value="gt">高中通用技术</option>
+          <option value="math2">高二数学</option>
         </select>
         <select
           value={typeFilter}
@@ -329,6 +330,15 @@ export default function AdminQuestionsTab() {
           {(!subjectFilter || subjectFilter === 'gt') && (
             <optgroup label="高中通用技术">
               {SUBJECT_PACKS.gt.questionTypes.map((qt) => (
+                <option key={qt} value={qt}>
+                  {TYPE_LABELS[qt]}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {(!subjectFilter || subjectFilter === 'math2') && (
+            <optgroup label="高二数学">
+              {SUBJECT_PACKS.math2.questionTypes.map((qt) => (
                 <option key={qt} value={qt}>
                   {TYPE_LABELS[qt]}
                 </option>

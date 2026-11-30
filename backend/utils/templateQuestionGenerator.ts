@@ -1987,6 +1987,637 @@ function buildCraftTemplate(params: TemplateGenParams): {
   };
 }
 
+function buildSpaceVectorTemplate(params: TemplateGenParams) {
+  const theme = extractThemeTitle(params.customPrompt, '正方体 ABCD-A1B1C1D1');
+  const initialState: SimulatorState = {
+    solidTitle: `${theme}（棱长为 2，以共顶点三条垂直棱建系）`,
+    solidKind: 'cuboid',
+    vertices: [
+      { id: 'D', label: 'D', x: 0, y: 0, z: 0 },
+      { id: 'A', label: 'A', x: 2, y: 0, z: 0 },
+      { id: 'B', label: 'B', x: 2, y: 2, z: 0 },
+      { id: 'C', label: 'C', x: 0, y: 2, z: 0 },
+      { id: 'D1', label: 'D1', x: 0, y: 0, z: 2 },
+      { id: 'A1', label: 'A1', x: 2, y: 0, z: 2 },
+      { id: 'B1', label: 'B1', x: 2, y: 2, z: 2 },
+      { id: 'C1', label: 'C1', x: 0, y: 2, z: 2 },
+    ],
+    edges: [
+      { from: 'D', to: 'A', dashed: true },
+      { from: 'D', to: 'C', dashed: true },
+      { from: 'D', to: 'D1', dashed: true },
+      { from: 'A', to: 'B', dashed: false },
+      { from: 'B', to: 'C', dashed: false },
+      { from: 'A', to: 'A1', dashed: false },
+      { from: 'B', to: 'B1', dashed: false },
+      { from: 'C', to: 'C1', dashed: false },
+      { from: 'D1', to: 'A1', dashed: false },
+      { from: 'A1', to: 'B1', dashed: false },
+      { from: 'B1', to: 'C1', dashed: false },
+      { from: 'C1', to: 'D1', dashed: false },
+    ],
+    originOptions: ['D', 'A', 'B', 'C'],
+    selectedOrigin: '',
+    axisMapping: { x: '', y: '', z: '' },
+    axisOptions: ['DA', 'DC', 'DD1', 'AB', 'AD', 'AA1', 'BA', 'BC', 'BB1', 'CD', 'CB', 'CC1'],
+    targetPointLabels: ['A1', 'B', 'D'],
+    pointCoords: {
+      A1: { x: '', y: '', z: '' },
+      B: { x: '', y: '', z: '' },
+      D: { x: '', y: '', z: '' },
+    },
+    targetVectorLabels: ['DA1', 'n'],
+    computedVectors: {
+      DA1: { x: '', y: '', z: '' },
+      n: { x: '', y: '', z: '' },
+    },
+    angleType: 'line_plane',
+    angleLabel: 'sinθ（侧棱 DD1 与平面 A1BD 所成角的正弦值）',
+    angleAnswer: '',
+  };
+
+  const referenceAnswer: SimulatorState = {
+    ...initialState,
+    selectedOrigin: 'D',
+    axisMapping: { x: 'DA', y: 'DC', z: 'DD1' },
+    pointCoords: {
+      A1: { x: '2', y: '0', z: '2' },
+      B: { x: '2', y: '2', z: '0' },
+      D: { x: '0', y: '0', z: '0' },
+    },
+    computedVectors: {
+      DA1: { x: '2', y: '0', z: '2' },
+      n: { x: '1', y: '-1', z: '-1' },
+    },
+    angleAnswer: 'sqrt(3)/3',
+  };
+
+  const bundles: StepBundle[] = [
+    {
+      instruction: '以点 D 为原点建立空间直角坐标系，分别选取 DA、DC、DD1 作为 x、y、z 轴。',
+      hint: '正方体顶点 D 处三条棱 DA、DC、DD1 两两互相垂直。',
+      weight: 20,
+      checkpoints: [
+        {
+          description: '选定原点及两两垂直的三条坐标轴',
+          ruleType: 'space_origin_axes',
+          params: { allowedOrigins: ['D'] },
+        },
+      ],
+    },
+    {
+      instruction: '写出点 A1、B、D 在当前坐标系下的三维坐标。',
+      hint: '棱长为 2 时，A1(2,0,2)、B(2,2,0)、D(0,0,0)。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: '顶点 A1 坐标计算正确',
+          ruleType: 'space_point_coord',
+          params: { pointLabel: 'A1' },
+        },
+      ],
+    },
+    {
+      instruction: '计算向量 DA1，并求解平面 A1BD 的一个非零法向量 n。',
+      hint: 'DA1=(2,0,2), DB=(2,2,0)，令 x=1 得 y=-1, z=-1，即 n=(1,-1,-1)。',
+      weight: 30,
+      checkpoints: [
+        {
+          description: '平面 A1BD 法向量 n 满足正交方程',
+          ruleType: 'space_vector_value',
+          params: { vectorKey: 'n', kind: 'normal', planePoints: ['A1', 'B', 'D'] },
+        },
+      ],
+    },
+    {
+      instruction: '计算侧棱 DD1 与平面 A1BD 所成角 θ 的正弦值 sinθ（如 sqrt(3)/3）。',
+      hint: 'DD1=(0,0,2)，sinθ = |DD1·n| / (|DD1||n|) = 2 / (2·√3) = √3/3。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: '线面角正弦值 sinθ = √3/3 计算正确',
+          ruleType: 'space_angle_distance',
+          params: { expected: 'sqrt(3)/3' },
+        },
+      ],
+    },
+  ];
+
+  return {
+    title: `空间向量建系与线面角求解：${theme}（${params.difficulty}）`,
+    scenario: `已知棱长为 2 的「${theme}」，请建立空间直角坐标系，写出关键顶点坐标与平面 A1BD 的法向量，并计算侧棱 DD1 与平面 A1BD 所成角的正弦值。`,
+    materialsDesc: '三维线框建系与法向量正交检验实验室。',
+    initialState,
+    referenceAnswer,
+    bundles,
+    analysis: [
+      '正方体交于同一顶点的三条棱天然互相垂直，选 D 为原点即可高效求解所有顶点坐标。',
+      'sinθ = |cos<DD1, n>| = |-2| / (2 × √3) = √3/3。',
+    ],
+    commonMistakes: ['求法向量时符号正负弄反或把 sinθ 误求为 cosθ。'],
+    defaultKps: [
+      '长方体/正方体顶点建系（O-xyz 三轴两两垂直判定）',
+      '待定系数法求平面法向量与正交方程组赋值技巧',
+      '直线与平面所成角正弦值计算（sinθ = |cos<u,n>|）',
+    ],
+  };
+}
+
+function buildConicLabTemplate(params: TemplateGenParams) {
+  const theme = extractThemeTitle(params.customPrompt, '开口向右抛物线');
+  const initialState: SimulatorState = {
+    problemTitle: `${theme}（焦点弦长与准线探究，p = 2，过焦点直线 y = x - 1）`,
+    curveType: 'parabola',
+    xMin: -3,
+    xMax: 6,
+    yMin: -4,
+    yMax: 4,
+    markedPoints: [],
+    showDirectrix: true,
+    directrixValue: '',
+    showAsymptotes: false,
+    asymptoteSlope: '',
+    paramA: '',
+    paramB: '',
+    paramC: '',
+    standardEquation: '',
+    eccentricity: '',
+    discriminantDelta: '',
+    chordLength: '',
+  };
+
+  const referenceAnswer: SimulatorState = {
+    ...initialState,
+    markedPoints: [
+      { label: '焦点F', x: 1, y: 0 },
+      { label: '顶点O', x: 0, y: 0 },
+    ],
+    directrixValue: 'x = -1',
+    paramA: '2',
+    standardEquation: 'y^2 = 4x',
+    eccentricity: '1',
+    discriminantDelta: '32',
+    chordLength: '8',
+  };
+
+  const bundles: StepBundle[] = [
+    {
+      instruction: '在平面直角坐标系上点击标出抛物线的焦点 (1, 0) 与顶点 (0, 0)。',
+      hint: '焦点在 x 轴正半轴，p/2 = 1，故焦点 (1,0)、顶点 (0,0)。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: '在坐标系上正确标出焦点 (1,0) 与顶点 (0,0)',
+          ruleType: 'conic_mark_points',
+          params: {
+            expectedPoints: [
+              { label: '焦点', x: 1, y: 0 },
+              { label: '顶点', x: 0, y: 0 },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      instruction: '在几何参数栏填写焦准距 p=2、准线方程 x = -1 与离心率 e = 1。',
+      hint: '抛物线离心率恒为 1，开口向右时准线为 x = -p/2 = -1。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: '焦准距 p、准线方程及离心率 e 填写正确',
+          ruleType: 'conic_geometry_params',
+          params: { paramA: '2', directrixValue: 'x = -1', eccentricity: '1' },
+        },
+      ],
+    },
+    {
+      instruction: '写出抛物线的标准方程（形如 y^2 = 4x）。',
+      hint: '开口向右标准方程为 y^2 = 2px。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: '抛物线标准方程 y^2 = 4x 正确',
+          ruleType: 'conic_standard_equation',
+          params: { expectedEquation: 'y^2 = 4x' },
+        },
+      ],
+    },
+    {
+      instruction: '联立过焦点直线 y = x - 1 与抛物线得 x² - 6x + 1 = 0，计算判别式 Δ 与焦点弦长 |AB|。',
+      hint: 'Δ = 36 - 4 = 32；利用焦半径公式 |AB| = x1 + x2 + p = 6 + 2 = 8。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: '联立判别式 Δ=32 与焦点弦长 |AB|=8 计算正确',
+          ruleType: 'conic_discriminant_chord',
+          params: { expectedDelta: '32', expectedChord: '8' },
+        },
+      ],
+    },
+  ];
+
+  return {
+    title: `圆锥曲线性质与焦点弦探究：${theme}（${params.difficulty}）`,
+    scenario: `已知「${theme}」顶点在原点、焦点在 x 轴正半轴，焦准距 p = 2。过焦点的直线 l: y = x - 1 交曲线于 A、B 两点，请完成标点、方程求解与弦长计算。`,
+    materialsDesc: '平面直角坐标系圆锥曲线标点与联立弦长检验实验室。',
+    initialState,
+    referenceAnswer,
+    bundles,
+    analysis: [
+      '开口向右抛物线方程为 y² = 2px = 4x，焦点 (1,0)，准线 x=-1，离心率 e=1。',
+      '过焦点弦长用焦点弦公式 |AB| = x1 + x2 + p 可秒算得 6 + 2 = 8。',
+    ],
+    commonMistakes: ['混淆 2p 与 p，误将准线方程写成 x = -2。'],
+    defaultKps: [
+      '抛物线标准方程四种形式与焦点坐标、准线方程',
+      '抛物线焦半径公式与过焦点弦长计算',
+    ],
+  };
+}
+
+function buildCalculusLabTemplate(params: TemplateGenParams) {
+  const theme = extractThemeTitle(params.customPrompt, 'f(x)=x³-6x²+9x+1');
+  const initialState: SimulatorState = {
+    problemTitle: `${theme} 在 [0, 4] 上的单调性与极值分析`,
+    expressionDisplay: 'f(x) = x^3 - 6x^2 + 9x + 1',
+    curvePreset: { kind: 'poly', coeffs: [1, 9, -6, 1], xMin: -0.4, xMax: 4.3 },
+    probeX: 1,
+    derivativeExpr: '',
+    criticalPoints: '',
+    signTable: [
+      { intervalLabel: '(0, 1)', fPrimeSign: '', monotonicity: '', extremumType: 'none' },
+      { intervalLabel: '(1, 3)', fPrimeSign: '', monotonicity: '', extremumType: 'none' },
+      { intervalLabel: '(3, 4)', fPrimeSign: '', monotonicity: '', extremumType: 'none' },
+    ],
+    tangentPointX: '',
+    tangentEquation: '',
+    localMax: '',
+    localMin: '',
+    closedInterval: [0, 4],
+    intervalMax: '',
+    intervalMin: '',
+  };
+
+  const referenceAnswer: SimulatorState = {
+    ...initialState,
+    probeX: 0,
+    derivativeExpr: '3x^2 - 12x + 9',
+    criticalPoints: '1, 3',
+    signTable: [
+      { intervalLabel: '(0, 1)', fPrimeSign: '+', monotonicity: '↗', extremumType: 'none' },
+      { intervalLabel: '(1, 3)', fPrimeSign: '-', monotonicity: '↘', extremumType: 'none' },
+      { intervalLabel: '(3, 4)', fPrimeSign: '+', monotonicity: '↗', extremumType: 'none' },
+    ],
+    tangentPointX: '0',
+    tangentEquation: 'y = 9x + 1',
+    localMax: '5',
+    localMin: '1',
+    intervalMax: '5',
+    intervalMin: '1',
+  };
+
+  const bundles: StepBundle[] = [
+    {
+      instruction: '求出导函数 f\'(x) 的表达式，并求出全部驻点（用英文逗号隔开）。',
+      hint: 'f\'(x) = 3x^2 - 12x + 9 = 3(x-1)(x-3)，驻点为 1, 3。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: '导函数与驻点 1, 3 求解正确',
+          ruleType: 'calculus_derivative',
+          params: { expectedDerivative: '3x^2 - 12x + 9', expectedCriticalPoints: '1, 3' },
+        },
+      ],
+    },
+    {
+      instruction: '填写 (0,1)、(1,3)、(3,4) 三个区间内 f\'(x) 的正负号与函数增减方向。',
+      hint: '二次函数开口向上，两根之外为正递增（↗），两根之间为负递减（↘）。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: '导数正负符号与单调区间表填写正确',
+          ruleType: 'calculus_sign_table',
+          params: {
+            expectedRows: [
+              { fPrimeSign: '+', monotonicity: '↗' },
+              { fPrimeSign: '-', monotonicity: '↘' },
+              { fPrimeSign: '+', monotonicity: '↗' },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      instruction: '求出曲线在 x=0 处的切线方程（填入切点 x=0 与切线方程 y = 9x + 1）。',
+      hint: 'f(0)=1，切线斜率 k=f\'(0)=9，即 y = 9x + 1。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: 'x=0 处切线方程 y = 9x + 1 正确',
+          ruleType: 'calculus_tangent_line',
+          params: { expectedPointX: '0', expectedEquation: 'y = 9x + 1' },
+        },
+      ],
+    },
+    {
+      instruction: '算出极大值、极小值以及在闭区间 [0, 4] 上的最大值与最小值。',
+      hint: 'f(1)=5 为极大值，f(3)=1 为极小值；端点 f(0)=1, f(4)=5，故最大值为 5，最小值为 1。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: '极值与闭区间 [0,4] 最值全部准确',
+          ruleType: 'calculus_extrema_bounds',
+          params: { localMax: '5', localMin: '1', intervalMax: '5', intervalMin: '1' },
+        },
+      ],
+    },
+  ];
+
+  return {
+    title: `导数单调性与极值分析：${theme}（${params.difficulty}）`,
+    scenario: `已知函数 ${theme}，请在导数实验台中求出导函数、填写区间符号表、计算在 x=0 处的切线方程，并求函数在闭区间 [0, 4] 上的最值。`,
+    materialsDesc: '动态导数曲线与切线斜率探索台。',
+    initialState,
+    referenceAnswer,
+    bundles,
+    analysis: [
+      '导数表结合切线滑块可直观观察驻点两侧斜率由正变负产生极大值、由负变正产生极小值。',
+    ],
+    commonMistakes: ['求导漏掉常数项归零或漏比对区间端点 f(0)、f(4)。'],
+    defaultKps: [
+      '导数的几何意义（在某点处的切线斜率 k=f\'(x0)）',
+      '求解 f\'(x)=0 驻点并划分子区间正负符号表',
+      '闭区间 [a,b] 上极值与端点函数值对比求最值',
+    ],
+  };
+}
+
+function buildSequenceLabTemplate(params: TemplateGenParams) {
+  const theme = extractThemeTitle(params.customPrompt, '递推数列 a_{n+1}=3a_n+2');
+  const initialState: SimulatorState = {
+    problemTitle: `${theme} 通项推导与前 n 项和`,
+    givenRecurrence: 'a_1 = 1, a_{n+1} = 3a_n + 2',
+    firstTerms: ['', '', '', ''],
+    methodChoice: '',
+    auxiliaryTransform: '',
+    generalTermExpr: '',
+    sumStrategy: '',
+    sumExpr: '',
+  };
+
+  const referenceAnswer: SimulatorState = {
+    ...initialState,
+    firstTerms: ['1', '5', '17', '53'],
+    methodChoice: '构造等比数列法',
+    auxiliaryTransform: 'a_{n+1}+1 = 3(a_n+1)',
+    generalTermExpr: '2*3^(n-1) - 1',
+    sumStrategy: '分组求和法',
+    sumExpr: '3^n - n - 1',
+  };
+
+  const bundles: StepBundle[] = [
+    {
+      instruction: '由 a_1=1, a_{n+1}=3a_n+2 依次算出前 4 项 a_1, a_2, a_3, a_4。',
+      hint: 'a_1=1, a_2=5, a_3=17, a_4=53。',
+      weight: 20,
+      checkpoints: [
+        {
+          description: '前 4 项 1, 5, 17, 53 试算正确',
+          ruleType: 'sequence_first_terms',
+          params: { expectedTerms: ['1', '5', '17', '53'] },
+        },
+      ],
+    },
+    {
+      instruction: '选择「构造等比数列法」，写出辅助构造变形式（需体现 +1 与公比 3）。',
+      hint: 'a_{n+1} + 1 = 3(a_n + 1)，首项为 a_1 + 1 = 2。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: '递推构造方法与变换式正确',
+          ruleType: 'sequence_method_transform',
+          params: { expectedMethod: '构造等比数列法', keywords: ['+1', '3'] },
+        },
+      ],
+    },
+    {
+      instruction: '填写通项公式 a_n（用 n 表示，如 2*3^(n-1) - 1）。',
+      hint: 'a_n + 1 = 2·3^(n-1)，移项得 a_n = 2·3^(n-1) - 1。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: '通项公式 a_n = 2*3^(n-1) - 1 验证通过',
+          ruleType: 'sequence_general_term',
+          params: { expectedExpr: '2*3^(n-1) - 1' },
+        },
+      ],
+    },
+    {
+      instruction: '选用「分组求和法」，写出前 n 项和 S_n 的化简表达式。',
+      hint: 'S_n = 2·(3^n - 1)/(3 - 1) - n = 3^n - n - 1。',
+      weight: 30,
+      checkpoints: [
+        {
+          description: '分组求和得 S_n = 3^n - n - 1 正确',
+          ruleType: 'sequence_sum_expr',
+          params: { expectedStrategy: '分组求和法', expectedExpr: '3^n - n - 1' },
+        },
+      ],
+    },
+  ];
+
+  return {
+    title: `数列递推与求和推演：${theme}（${params.difficulty}）`,
+    scenario: `已知数列 {a_n} 满足 a_1 = 1, a_{n+1} = 3a_n + 2，请逐项试算前 4 项、构造辅助等比数列推导通项 a_n，并采用分组求和法求解前 n 项和 S_n。`,
+    materialsDesc: '递推数列试算与通项求和推演工作台。',
+    initialState,
+    referenceAnswer,
+    bundles,
+    analysis: ['注意新等比数列首项是 a_1+1=2，而非 a_1=1；求完 S_n 后代入 n=1,2 即可快速验算。'],
+    commonMistakes: ['分组求和时把 -1 累加 n 次误写成 -1 而非 -n。'],
+    defaultKps: [
+      '构造辅助等比数列法求解 a_{n+1} = p·a_n + q',
+      '分组求和法求解等差+等比混合数列前 n 项和',
+    ],
+  };
+}
+
+function buildProbStatLabTemplate(params: TemplateGenParams) {
+  const theme = extractThemeTitle(params.customPrompt, '独立性检验与回归分析');
+  if (params.difficulty === '基础') {
+    const initialState: SimulatorState = {
+      problemTitle: `${theme}：两点分布列期望方差计算`,
+      subMode: 'distribution',
+      distTable: [
+        { xLabel: '0', probExpr: '' },
+        { xLabel: '1', probExpr: '' },
+        { xLabel: '2', probExpr: '' },
+      ],
+      expectationExpr: '',
+      varianceExpr: '',
+      scatterPoints: [],
+      xBar: '',
+      yBar: '',
+      regSlopeB: '',
+      regInterceptA: '',
+      regEquation: '',
+      predictedY: '',
+      chi2Value: '',
+      independenceConclusion: '',
+    };
+    const referenceAnswer: SimulatorState = {
+      ...initialState,
+      distTable: [
+        { xLabel: '0', probExpr: '1/4' },
+        { xLabel: '1', probExpr: '1/2' },
+        { xLabel: '2', probExpr: '1/4' },
+      ],
+      expectationExpr: '1',
+      varianceExpr: '1/2',
+    };
+    const bundles: StepBundle[] = [
+      {
+        instruction: '填写随机变量 X ~ B(2, 1/2) 取 0, 1, 2 时的概率 P(X=k)，满足 ∑P_i = 1。',
+        hint: 'P(0)=1/4, P(1)=1/2, P(2)=1/4。',
+        weight: 50,
+        checkpoints: [
+          {
+            description: '分布列概率准确且满足 ∑P_i=1',
+            ruleType: 'prob_dist_sum_one',
+            params: { expectedProbs: ['1/4', '1/2', '1/4'] },
+          },
+        ],
+      },
+      {
+        instruction: '分别计算数学期望 E(X) 与方差 D(X)。',
+        hint: 'E(X)=np=1，D(X)=np(1-p)=1/2。',
+        weight: 50,
+        checkpoints: [
+          {
+            description: '数学期望 E(X)=1 与方差 D(X)=1/2 正确',
+            ruleType: 'prob_expectation_variance',
+            params: { expectedE: '1', expectedD: '1/2' },
+          },
+        ],
+      },
+    ];
+    return {
+      title: `离散型随机变量分布列与数字特征：${theme}`,
+      scenario: `设随机变量 X 服从二项分布 B(2, 1/2)，请构造分布列并检验归一化条件，计算期望 E(X) 与方差 D(X)。`,
+      materialsDesc: '随机变量分布列实验工作台。',
+      initialState,
+      referenceAnswer,
+      bundles,
+      analysis: ['二项分布期望 E(X)=np，方差 D(X)=np(1-p)。'],
+      commonMistakes: ['计算 P(X=1) 时漏乘 C(2,1)=2。'],
+      defaultKps: [
+        '离散型随机变量分布列构建与归一化条件 ∑P_i=1',
+        '二项分布 X~B(n,p) 概率分布及 E(X)=np、D(X)=np(1-p)',
+      ],
+    };
+  }
+
+  const initialState: SimulatorState = {
+    problemTitle: `${theme}：线性回归拟合与预测`,
+    subMode: 'regression_chi2',
+    distTable: [],
+    expectationExpr: '',
+    varianceExpr: '',
+    scatterPoints: [
+      { x: 1, y: 2 },
+      { x: 2, y: 3 },
+      { x: 3, y: 5 },
+      { x: 4, y: 6 },
+      { x: 5, y: 9 },
+    ],
+    xBar: '',
+    yBar: '',
+    regSlopeB: '',
+    regInterceptA: '',
+    regEquation: '',
+    predictTargetX: 6,
+    predictedY: '',
+    chi2Value: '',
+    independenceConclusion: '',
+  };
+
+  const referenceAnswer: SimulatorState = {
+    ...initialState,
+    xBar: '3',
+    yBar: '5',
+    regSlopeB: '1.7',
+    regInterceptA: '-0.1',
+    regEquation: 'y = 1.7x - 0.1',
+    predictedY: '10.1',
+  };
+
+  const bundles: StepBundle[] = [
+    {
+      instruction: '计算样本均值 x̄ 与 ȳ 并填入统计量栏。',
+      hint: 'x̄=3, ȳ=5。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: '样本中心 (x̄, ȳ) = (3, 5) 计算正确',
+          ruleType: 'stat_linear_regression',
+          params: { xBar: '3', yBar: '5' },
+        },
+      ],
+    },
+    {
+      instruction: '利用最小二乘法求经验回归斜率 b̂ 与截距 â。',
+      hint: '∑(x-x̄)(y-ȳ)=17，∑(x-x̄)²=10，得 b̂=1.7，â=5-1.7×3=-0.1。',
+      weight: 30,
+      checkpoints: [
+        {
+          description: '回归斜率 b̂=1.7 与截距 â=-0.1 计算正确',
+          ruleType: 'stat_linear_regression',
+          params: { slopeB: '1.7', interceptA: '-0.1' },
+        },
+      ],
+    },
+    {
+      instruction: '写出完整经验回归方程（形如 y = 1.7x - 0.1）。',
+      hint: '检查 x=3 时 y = 5.1 - 0.1 = 5 过样本中心。',
+      weight: 25,
+      checkpoints: [
+        {
+          description: '经验回归方程 y = 1.7x - 0.1 正确',
+          ruleType: 'stat_linear_regression',
+          params: { expectedEquation: 'y = 1.7x - 0.1' },
+        },
+      ],
+    },
+    {
+      instruction: '预测 x = 6 时的对应数值 ŷ。',
+      hint: '1.7 × 6 - 0.1 = 10.1。',
+      weight: 20,
+      checkpoints: [
+        {
+          description: '预测值 10.1 计算正确',
+          ruleType: 'stat_linear_regression',
+          params: { predictedY: '10.1' },
+        },
+      ],
+    },
+  ];
+
+  return {
+    title: `一元线性回归分析与预测：${theme}（${params.difficulty}）`,
+    scenario: `已知 5 组样本数据 (1,2), (2,3), (3,5), (4,6), (5,9)，请在散点回归工作台求出样本中心点、线性回归方程，并预测 x=6 时的结果。`,
+    materialsDesc: '散点图回归直线拟合工作台。',
+    initialState,
+    referenceAnswer,
+    bundles,
+    analysis: ['经验回归直线恒过样本中心点 (x̄, ȳ) = (3, 5)。'],
+    commonMistakes: ['计算截距 â 时误用 â = b̂x̄ - ȳ 导致符号写反。'],
+    defaultKps: [
+      '散点图相关性分析与样本中心点 (x̄, ȳ) 计算',
+      '最小二乘法求经验回归方程 ŷ=b̂x+â 与未知点预测',
+    ],
+  };
+}
+
 export function generateQuestionFromTemplate(
   params: TemplateGenParams
 ): Question {
@@ -2015,7 +2646,17 @@ export function generateQuestionFromTemplate(
                       ? buildStructureTemplate(params)
                       : params.type === 'control'
                         ? buildControlTemplate(params)
-                        : buildCraftTemplate(params);
+                        : params.type === 'craft'
+                          ? buildCraftTemplate(params)
+                          : params.type === 'space_vector'
+                            ? buildSpaceVectorTemplate(params)
+                            : params.type === 'conic_lab'
+                              ? buildConicLabTemplate(params)
+                              : params.type === 'calculus_lab'
+                                ? buildCalculusLabTemplate(params)
+                                : params.type === 'sequence_lab'
+                                  ? buildSequenceLabTemplate(params)
+                                  : buildProbStatLabTemplate(params);
 
   const { steps, checkpoints } = buildStepsAndCheckpoints(
     built.bundles,

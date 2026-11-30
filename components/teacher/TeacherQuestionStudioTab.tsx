@@ -89,6 +89,99 @@ function createEmptySimulatorState(type: QuestionType): SimulatorState {
         safetyOptions: [],
         safetyChecks: [],
       };
+    case 'space_vector':
+      return {
+        solidTitle: '',
+        solidKind: 'cuboid',
+        vertices: [],
+        edges: [],
+        originOptions: ['D'],
+        selectedOrigin: 'D',
+        axisMapping: { x: 'DA', y: 'DC', z: 'DD1' },
+        axisOptions: ['DA', 'DC', 'DD1'],
+        targetPointLabels: [],
+        pointCoords: {},
+        targetVectorLabels: [],
+        computedVectors: {},
+        angleType: 'line_plane',
+        angleLabel: '',
+        angleAnswer: '',
+      };
+    case 'conic_lab':
+      return {
+        problemTitle: '',
+        curveType: 'ellipse',
+        xMin: -5,
+        xMax: 5,
+        yMin: -4,
+        yMax: 4,
+        markedPoints: [],
+        showDirectrix: false,
+        directrixValue: '',
+        showAsymptotes: false,
+        asymptoteSlope: '',
+        paramA: '',
+        paramB: '',
+        paramC: '',
+        standardEquation: '',
+        eccentricity: '',
+        discriminantDelta: '',
+        chordLength: '',
+      };
+    case 'calculus_lab':
+      return {
+        problemTitle: '',
+        expressionDisplay: 'f(x) = x^3 - 3x',
+        curvePreset: {
+          kind: 'poly',
+          coeffs: [0, -3, 0, 1],
+          xMin: -3,
+          xMax: 3,
+        },
+        probeX: 1,
+        derivativeExpr: '',
+        criticalPoints: '',
+        signTable: [],
+        tangentPointX: '',
+        tangentEquation: '',
+        localMax: '',
+        localMin: '',
+        intervalMax: '',
+        intervalMin: '',
+      };
+    case 'sequence_lab':
+      return {
+        problemTitle: '',
+        givenRecurrence: '',
+        firstTerms: ['', '', '', ''],
+        methodChoice: '构造等比数列法',
+        auxiliaryTransform: '',
+        generalTermExpr: '',
+        sumStrategy: '分组求和法',
+        sumExpr: '',
+      };
+    case 'prob_stat_lab':
+      return {
+        problemTitle: '',
+        subMode: 'distribution',
+        distTable: [
+          { xLabel: '0', probExpr: '' },
+          { xLabel: '1', probExpr: '' },
+          { xLabel: '2', probExpr: '' },
+        ],
+        expectationExpr: '',
+        varianceExpr: '',
+        scatterPoints: [],
+        xBar: '',
+        yBar: '',
+        regSlopeB: '',
+        regInterceptA: '',
+        regEquation: '',
+        predictTargetX: 6,
+        predictedY: '',
+        chi2Value: '',
+        independenceConclusion: '',
+      };
     case 'word':
     default:
       return {
@@ -254,6 +347,56 @@ const ANHUI_KP_PRESETS: Record<
       kpIds: ['kp-gt-craft-5', 'kp-gt-craft-7', 'kp-gt-craft-8', 'kp-gt-craft-9'],
     },
   ],
+  space_vector: [
+    {
+      label: '安徽高频：正方体建系与线面角正弦',
+      kpIds: ['kp-math2-sv-1', 'kp-math2-sv-4', 'kp-math2-sv-6', 'kp-math2-sv-9'],
+    },
+    {
+      label: '安徽高频：直棱柱/棱锥与二面角余弦',
+      kpIds: ['kp-math2-sv-2', 'kp-math2-sv-6', 'kp-math2-sv-10', 'kp-math2-sv-11'],
+    },
+  ],
+  conic_lab: [
+    {
+      label: '安徽高频：椭圆离心率与韦达弦长',
+      kpIds: ['kp-math2-conic-4', 'kp-math2-conic-5', 'kp-math2-conic-10', 'kp-math2-conic-11'],
+    },
+    {
+      label: '安徽高频：双曲线渐近线与抛物线焦点',
+      kpIds: ['kp-math2-conic-6', 'kp-math2-conic-7', 'kp-math2-conic-8', 'kp-math2-conic-9'],
+    },
+  ],
+  calculus_lab: [
+    {
+      label: '安徽高频：切线斜率与单调区间符号表',
+      kpIds: ['kp-math2-calc-1', 'kp-math2-calc-3', 'kp-math2-calc-5', 'kp-math2-calc-7'],
+    },
+    {
+      label: '安徽高频：含对数定义域极值与闭区间最值',
+      kpIds: ['kp-math2-calc-2', 'kp-math2-calc-6', 'kp-math2-calc-8', 'kp-math2-calc-10'],
+    },
+  ],
+  sequence_lab: [
+    {
+      label: '安徽高频：前n项试算通项与裂项相消',
+      kpIds: ['kp-math2-seq-1', 'kp-math2-seq-2', 'kp-math2-seq-3', 'kp-math2-seq-8'],
+    },
+    {
+      label: '安徽高频：构造辅助等比与分组/错位求和',
+      kpIds: ['kp-math2-seq-4', 'kp-math2-seq-6', 'kp-math2-seq-7', 'kp-math2-seq-9'],
+    },
+  ],
+  prob_stat_lab: [
+    {
+      label: '安徽高频：分布列归一化与期望方差计算',
+      kpIds: ['kp-math2-prob-4', 'kp-math2-prob-5', 'kp-math2-prob-6', 'kp-math2-prob-7'],
+    },
+    {
+      label: '安徽高频：线性回归预测与独立性χ²检验',
+      kpIds: ['kp-math2-prob-9', 'kp-math2-prob-10', 'kp-math2-prob-11'],
+    },
+  ],
 };
 
 export default function TeacherQuestionStudioTab() {
@@ -274,7 +417,7 @@ export default function TeacherQuestionStudioTab() {
     }
     const cachedSubject = getCachedPortalUser()?.subjectId;
     if (
-      (cachedSubject === 'it' || cachedSubject === 'gt') &&
+      (cachedSubject === 'it' || cachedSubject === 'gt' || cachedSubject === 'math2') &&
       enabledSubjects.includes(cachedSubject)
     ) {
       return cachedSubject;
@@ -298,13 +441,19 @@ export default function TeacherQuestionStudioTab() {
   const [genMode, setGenMode] = useState<'ai' | 'template'>('ai');
   const [aiTypeState, setAiType] = useState<QuestionType>(() => {
     const cachedSubject = getCachedPortalUser()?.subjectId;
-    return cachedSubject === 'gt' ? 'sketch3view' : 'excel';
+    return cachedSubject === 'gt'
+      ? 'sketch3view'
+      : cachedSubject === 'math2'
+        ? 'space_vector'
+        : 'excel';
   });
   const aiType: QuestionType = getSubjectTypes(activeSubject).includes(aiTypeState)
     ? aiTypeState
     : activeSubject === 'gt'
       ? 'sketch3view'
-      : 'excel';
+      : activeSubject === 'math2'
+        ? 'space_vector'
+        : 'excel';
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('中等');
   const [count, setCount] = useState(1);
   const [stepCount, setStepCount] = useState(4);
@@ -461,6 +610,11 @@ export default function TeacherQuestionStudioTab() {
       structure: 0,
       control: 0,
       craft: 0,
+      space_vector: 0,
+      conic_lab: 0,
+      calculus_lab: 0,
+      sequence_lab: 0,
+      prob_stat_lab: 0,
     };
     for (const k of kps) {
       if (k.type in counts) counts[k.type] += 1;
@@ -994,7 +1148,7 @@ export default function TeacherQuestionStudioTab() {
             {enabledSubjects.length > 1 && (
               <div className="space-y-1.5">
                 <label className="block font-medium text-slate-700">选择学科</label>
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
                   {enabledSubjects.map((sid) => {
                     const active = activeSubject === sid;
                     return (
@@ -1005,7 +1159,13 @@ export default function TeacherQuestionStudioTab() {
                           setSubjectOverride(sid);
                           const nextTypes = getSubjectTypes(sid);
                           if (!nextTypes.includes(aiType)) {
-                            setAiType(sid === 'gt' ? 'sketch3view' : 'excel');
+                            setAiType(
+                              sid === 'gt'
+                                ? 'sketch3view'
+                                : sid === 'math2'
+                                  ? 'space_vector'
+                                  : 'excel'
+                            );
                             setSelectedKpIds([]);
                             setKpFilter('');
                           }
@@ -1014,7 +1174,9 @@ export default function TeacherQuestionStudioTab() {
                           active
                             ? sid === 'gt'
                               ? 'bg-white text-teal-700 shadow-xs'
-                              : 'bg-white text-sky-700 shadow-xs'
+                              : sid === 'math2'
+                                ? 'bg-white text-indigo-700 shadow-xs'
+                                : 'bg-white text-sky-700 shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
@@ -1044,13 +1206,15 @@ export default function TeacherQuestionStudioTab() {
                       aiType === t
                         ? activeSubject === 'gt'
                           ? 'border-teal-600 bg-teal-50 text-teal-900'
-                          : 'border-sky-600 bg-sky-50 text-sky-800'
+                          : activeSubject === 'math2'
+                            ? 'border-indigo-600 bg-indigo-50 text-indigo-900'
+                            : 'border-sky-600 bg-sky-50 text-sky-800'
                         : 'border-slate-200 hover:bg-slate-50 text-slate-700'
                     }`}
                   >
                     <div className="font-medium">{TYPE_LABELS[t]}</div>
                     <div className="text-[11px] opacity-75 tabular-nums mt-0.5">
-                      涵盖 {kpCountByType[t]} 个会考考点
+                      涵盖 {kpCountByType[t]} 个考查考点
                     </div>
                   </button>
                 ))}
@@ -1595,6 +1759,7 @@ export default function TeacherQuestionStudioTab() {
                 <option value="">全部学科</option>
                 <option value="it">高中信息技术</option>
                 <option value="gt">高中通用技术</option>
+                <option value="math2">高二数学</option>
               </select>
               <select
                 value={bankType}
@@ -1614,6 +1779,15 @@ export default function TeacherQuestionStudioTab() {
                 {(!bankSubject || bankSubject === 'gt') && (
                   <optgroup label="高中通用技术">
                     {SUBJECT_PACKS.gt.questionTypes.map((t) => (
+                      <option key={t} value={t}>
+                        {TYPE_LABELS[t]}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {(!bankSubject || bankSubject === 'math2') && (
+                  <optgroup label="高二数学">
+                    {SUBJECT_PACKS.math2.questionTypes.map((t) => (
                       <option key={t} value={t}>
                         {TYPE_LABELS[t]}
                       </option>

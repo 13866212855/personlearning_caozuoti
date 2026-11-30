@@ -153,6 +153,73 @@ const RAW_KNOWLEDGE_POINTS: SeedKnowledgePoint[] = [
   { id: 'kp-gt-craft-8', type: 'craft', chapter: '精密尺寸测量', name: '游标卡尺主尺整毫米数与游标对齐格数读数方法' },
   { id: 'kp-gt-craft-9', type: 'craft', chapter: '精密尺寸测量', name: '直角尺平面度与垂直度误差检验方法' },
   { id: 'kp-gt-craft-10', type: 'craft', chapter: '流程优化设计', name: '工序并行、工艺优化与工期/质量平衡设计' },
+
+  // ==================== 高二数学·安徽同步（人教 A 版选修一至三） ====================
+
+  // 1. 空间向量与立体几何建系（11 项 · 选择性必修第一册第一章）
+  { id: 'kp-math2-sv-1', type: 'space_vector', chapter: '空间直角坐标系建立', name: '长方体/正方体顶点建系（O-xyz 三轴两两垂直判定）' },
+  { id: 'kp-math2-sv-2', type: 'space_vector', chapter: '空间直角坐标系建立', name: '直三棱柱与直四棱柱底面垂线建系技巧' },
+  { id: 'kp-math2-sv-3', type: 'space_vector', chapter: '空间直角坐标系建立', name: '正四棱锥高线与底面对角线交点建系方法' },
+  { id: 'kp-math2-sv-4', type: 'space_vector', chapter: '空间点与向量坐标', name: '空间几何体关键顶点与棱中点三维坐标表示' },
+  { id: 'kp-math2-sv-5', type: 'space_vector', chapter: '空间点与向量坐标', name: '空间向量的坐标运算与数量积夹角公式' },
+  { id: 'kp-math2-sv-6', type: 'space_vector', chapter: '平面法向量求解', name: '待定系数法求平面法向量与正交方程组赋值技巧' },
+  { id: 'kp-math2-sv-7', type: 'space_vector', chapter: '空间平行与垂直证明', name: '利用方向向量与法向量判定线面平行与面面垂直' },
+  { id: 'kp-math2-sv-8', type: 'space_vector', chapter: '空间角的向量求法', name: '异面直线所成角余弦值计算（cosθ = |cos<u,v>|）' },
+  { id: 'kp-math2-sv-9', type: 'space_vector', chapter: '空间角的向量求法', name: '直线与平面所成角正弦值计算（sinθ = |cos<u,n>|）' },
+  { id: 'kp-math2-sv-10', type: 'space_vector', chapter: '空间角的向量求法', name: '二面角平面角余弦值求解与锐钝角视觉判定' },
+  { id: 'kp-math2-sv-11', type: 'space_vector', chapter: '空间距离的向量求法', name: '点到平面距离向量投影公式（d = |AP·n|/|n|）' },
+
+  // 2. 直线、圆与圆锥曲线探究（12 项 · 选择性必修第一册第二、三章）
+  { id: 'kp-math2-conic-1', type: 'conic_lab', chapter: '直线与圆的方程', name: '直线斜率、倾斜角及点到直线距离公式应用' },
+  { id: 'kp-math2-conic-2', type: 'conic_lab', chapter: '直线与圆的方程', name: '圆的标准方程（圆心、半径）与一般方程配方互化' },
+  { id: 'kp-math2-conic-3', type: 'conic_lab', chapter: '直线与圆的方程', name: '直线与圆的位置关系判定及垂径定理求弦长' },
+  { id: 'kp-math2-conic-4', type: 'conic_lab', chapter: '椭圆及其性质', name: '椭圆定义（|PF1|+|PF2|=2a）与标准方程定位' },
+  { id: 'kp-math2-conic-5', type: 'conic_lab', chapter: '椭圆及其性质', name: '椭圆几何性质（a²=b²+c²、焦点、顶点与离心率 e=c/a）' },
+  { id: 'kp-math2-conic-6', type: 'conic_lab', chapter: '双曲线及其性质', name: '双曲线定义（||PF1|-|PF2||=2a）与焦轴识别' },
+  { id: 'kp-math2-conic-7', type: 'conic_lab', chapter: '双曲线及其性质', name: '双曲线渐近线方程（y=±(b/a)x）与离心率 e=c/a > 1' },
+  { id: 'kp-math2-conic-8', type: 'conic_lab', chapter: '抛物线及其性质', name: '抛物线标准方程四种形式与焦点坐标、准线方程' },
+  { id: 'kp-math2-conic-9', type: 'conic_lab', chapter: '抛物线及其性质', name: '抛物线焦半径公式与过焦点弦长计算' },
+  { id: 'kp-math2-conic-10', type: 'conic_lab', chapter: '直线与圆锥曲线综合', name: '直线与圆锥曲线联立方程组与判别式 Δ>0 判定' },
+  { id: 'kp-math2-conic-11', type: 'conic_lab', chapter: '直线与圆锥曲线综合', name: '韦达定理与圆锥曲线弦长公式 √(1+k²)|x1-x2|' },
+  { id: 'kp-math2-conic-12', type: 'conic_lab', chapter: '直线与圆锥曲线综合', name: '中点弦问题（点差法求弦所在直线斜率）' },
+
+  // 3. 导数单调性与极值分析（11 项 · 选择性必修第二册第五章）
+  { id: 'kp-math2-calc-1', type: 'calculus_lab', chapter: '导数概念与计算', name: '基本初等函数求导公式（xⁿ、eˣ、ln x、sin x、cos x）' },
+  { id: 'kp-math2-calc-2', type: 'calculus_lab', chapter: '导数概念与计算', name: '导数的四则运算法则与简单复合函数求导' },
+  { id: 'kp-math2-calc-3', type: 'calculus_lab', chapter: '切线方程求解', name: '导数的几何意义（在某点处的切线斜率 k=f\'(x0)）' },
+  { id: 'kp-math2-calc-4', type: 'calculus_lab', chapter: '切线方程求解', name: '区分“在某点处”与“过某点”的切线方程求解步骤' },
+  { id: 'kp-math2-calc-5', type: 'calculus_lab', chapter: '单调性与导数表', name: '求解 f\'(x)=0 驻点并划分子区间正负符号表' },
+  { id: 'kp-math2-calc-6', type: 'calculus_lab', chapter: '单调性与导数表', name: '含对数函数定义域（x>0）优先原则与单调区间书写' },
+  { id: 'kp-math2-calc-7', type: 'calculus_lab', chapter: '函数极值与最值', name: '根据导数左正右负/左负右正判定极大值与极小值' },
+  { id: 'kp-math2-calc-8', type: 'calculus_lab', chapter: '函数极值与最值', name: '闭区间 [a,b] 上极值与端点函数值对比求最值' },
+  { id: 'kp-math2-calc-9', type: 'calculus_lab', chapter: '导数综合应用', name: '三次函数零点个数与极值符号关系探究' },
+  { id: 'kp-math2-calc-10', type: 'calculus_lab', chapter: '导数综合应用', name: '恒成立问题分离参数求单调最值（a ≥ f(x)max）' },
+  { id: 'kp-math2-calc-11', type: 'calculus_lab', chapter: '导数综合应用', name: '利用导数证明不等式或比较指数对数大小' },
+
+  // 4. 数列递推与求和推演（10 项 · 选择性必修第二册第四章）
+  { id: 'kp-math2-seq-1', type: 'sequence_lab', chapter: '等差与等比数列', name: '等差数列通项公式 a_n 与前 n 项和 S_n 公式及性质' },
+  { id: 'kp-math2-seq-2', type: 'sequence_lab', chapter: '等差与等比数列', name: '等比数列通项公式、公比 q 分类讨论及前 n 项和' },
+  { id: 'kp-math2-seq-3', type: 'sequence_lab', chapter: '递推转通项技巧', name: '由前几项试算发现规律与 S_n、a_n 关系分段检验 n=1' },
+  { id: 'kp-math2-seq-4', type: 'sequence_lab', chapter: '递推转通项技巧', name: '累加法求解 a_{n+1} - a_n = f(n) 型数列通项' },
+  { id: 'kp-math2-seq-5', type: 'sequence_lab', chapter: '递推转通项技巧', name: '累乘法求解 a_{n+1}/a_n = f(n) 型数列通项' },
+  { id: 'kp-math2-seq-6', type: 'sequence_lab', chapter: '递推转通项技巧', name: '构造辅助等比数列法求解 a_{n+1} = p·a_n + q' },
+  { id: 'kp-math2-seq-7', type: 'sequence_lab', chapter: '数列求和方法', name: '分组求和法求解等差+等比混合数列前 n 项和' },
+  { id: 'kp-math2-seq-8', type: 'sequence_lab', chapter: '数列求和方法', name: '裂项相消法（1/[n(n+1)] = 1/n - 1/(n+1)）求前 n 项和' },
+  { id: 'kp-math2-seq-9', type: 'sequence_lab', chapter: '数列求和方法', name: '错位相减法求解差比数列（n·qⁿ）前 n 项和' },
+  { id: 'kp-math2-seq-10', type: 'sequence_lab', chapter: '数列综合应用', name: '倒序相加法与数列单调性、最值（S_n 最大项）判定' },
+
+  // 5. 概率分布与回归统计实验（11 项 · 选择性必修第三册第六至八章）
+  { id: 'kp-math2-prob-1', type: 'prob_stat_lab', chapter: '计数原理与排列组合', name: '分类加法/分步乘法计数原理及二项式展开通项公式' },
+  { id: 'kp-math2-prob-2', type: 'prob_stat_lab', chapter: '条件概率与全概率', name: '条件概率 P(B|A)=P(AB)/P(A) 与事件独立性判断' },
+  { id: 'kp-math2-prob-3', type: 'prob_stat_lab', chapter: '条件概率与全概率', name: '全概率公式解决多阶段摸球或次品抽检问题' },
+  { id: 'kp-math2-prob-4', type: 'prob_stat_lab', chapter: '离散型随机变量分布', name: '离散型随机变量分布列构建与归一化条件 ∑P_i=1' },
+  { id: 'kp-math2-prob-5', type: 'prob_stat_lab', chapter: '离散型随机变量分布', name: '超几何分布（不放回抽样）概率计算与分布列表格' },
+  { id: 'kp-math2-prob-6', type: 'prob_stat_lab', chapter: '离散型随机变量分布', name: '二项分布 X~B(n,p) 概率分布及 E(X)=np、D(X)=np(1-p)' },
+  { id: 'kp-math2-prob-7', type: 'prob_stat_lab', chapter: '随机变量数字特征', name: '数学期望 E(X) 与方差 D(X) 计算及线性性质 E(aX+b)' },
+  { id: 'kp-math2-prob-8', type: 'prob_stat_lab', chapter: '正态分布初步', name: '正态分布曲线对称性与 3σ 原则概率区间估算' },
+  { id: 'kp-math2-prob-9', type: 'prob_stat_lab', chapter: '一元线性回归分析', name: '散点图相关性分析与样本中心点 (x̄, ȳ) 计算' },
+  { id: 'kp-math2-prob-10', type: 'prob_stat_lab', chapter: '一元线性回归分析', name: '最小二乘法求经验回归方程 ŷ=b̂x+â 与未知点预测' },
+  { id: 'kp-math2-prob-11', type: 'prob_stat_lab', chapter: '2×2 列联表独立性检验', name: '列联表 χ²=n(ad-bc)²/[(a+b)(c+d)(a+c)(b+d)] 计算与临界值比对' },
 ];
 
 export const BUILTIN_KNOWLEDGE_POINTS: SeedKnowledgePoint[] =

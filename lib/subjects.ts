@@ -28,7 +28,24 @@ export const SUBJECT_PACKS: Record<SubjectId, SubjectPackMeta> = {
     examContext: '普通高中学业水平合格性考试（通用技术实践操作）',
     questionTypes: ['sketch3view', 'circuit', 'structure', 'control', 'craft'],
   },
+  math2: {
+    id: 'math2',
+    name: '高二数学（安徽同步）',
+    shortName: '高二数学',
+    description:
+      '对标安徽省普通高中高二数学（人教 A 版选择性必修第一至三册），涵盖空间向量建系、圆锥曲线探究、导数极值表、数列递推求和与概率统计实验五大交互模块。',
+    examContext: '安徽省高二数学同步探究与阶段测试（操作题）',
+    questionTypes: [
+      'space_vector',
+      'conic_lab',
+      'calculus_lab',
+      'sequence_lab',
+      'prob_stat_lab',
+    ],
+  },
 };
+
+export const ALL_SUBJECT_IDS: SubjectId[] = ['it', 'gt', 'math2'];
 
 export const ALL_QUESTION_TYPES: QuestionType[] = [
   'word',
@@ -42,15 +59,22 @@ export const ALL_QUESTION_TYPES: QuestionType[] = [
   'structure',
   'control',
   'craft',
+  'space_vector',
+  'conic_lab',
+  'calculus_lab',
+  'sequence_lab',
+  'prob_stat_lab',
 ];
 
 export const SUBJECT_LABELS: Record<SubjectId, string> = {
   it: '高中信息技术',
   gt: '高中通用技术',
+  math2: '高二数学',
 };
 
 export function getSubjectForType(type: QuestionType): SubjectId {
   if (SUBJECT_PACKS.gt.questionTypes.includes(type)) return 'gt';
+  if (SUBJECT_PACKS.math2.questionTypes.includes(type)) return 'math2';
   return 'it';
 }
 
@@ -65,7 +89,7 @@ export function computeSiteTitle(
   const clean = (customTitle || '').trim();
   if (clean) return clean;
   if (enabledSubjects.length === 1) {
-    return `${enabledSubjects[0].name}会考·操作题系统`;
+    return `${enabledSubjects[0].name}·操作题练习系统`;
   }
-  return '高中会考实操练习与测评系统';
+  return '高中多学科实操练习与测评系统';
 }

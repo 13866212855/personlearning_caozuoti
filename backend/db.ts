@@ -388,6 +388,14 @@ function runSchemaAndMigrations(db: Database.Database) {
     SET subject_id = 'gt'
     WHERE type IN ('sketch3view', 'circuit', 'structure', 'control', 'craft')
       AND subject_id <> 'gt';
+    UPDATE questions
+    SET subject_id = 'math2'
+    WHERE type IN ('space_vector', 'conic_lab', 'calculus_lab', 'sequence_lab', 'prob_stat_lab')
+      AND subject_id <> 'math2';
+    UPDATE knowledge_points
+    SET subject_id = 'math2'
+    WHERE type IN ('space_vector', 'conic_lab', 'calculus_lab', 'sequence_lab', 'prob_stat_lab')
+      AND subject_id <> 'math2';
   `);
 
   // Non-destructive migration from legacy students & admins tables into users
@@ -507,7 +515,7 @@ function initializeDefaults(db: Database.Database) {
     seedDemoSchoolData(db, now);
   }
 
-  // 2.5 Seed enabled subjects (IT & GT both enabled by default; IT default)
+  // 2.5 Seed subjects (IT & GT enabled by default; math2 pre-installed disabled for admin toggle)
   const insertSubj = db.prepare(
     `INSERT OR IGNORE INTO subjects (id, name, short_name, description, is_enabled, is_default, sort_order, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -530,6 +538,16 @@ function initializeDefaults(db: Database.Database) {
     1,
     0,
     2,
+    now
+  );
+  insertSubj.run(
+    'math2',
+    SUBJECT_PACKS.math2.name,
+    SUBJECT_PACKS.math2.shortName,
+    SUBJECT_PACKS.math2.description,
+    0,
+    0,
+    3,
     now
   );
 
@@ -831,6 +849,53 @@ function seedSampleExam(db: Database.Database, now: string) {
       now
     );
   }
+
+  // 自动补发一套「安徽省高二数学同步·操作题专项练习卷」（默认在后台学科开启高二数学后对学生可见）
+  const math2Exam = db
+    .prepare("SELECT id FROM exams WHERE id = 'exam-seed-math2-1'")
+    .get();
+  if (!math2Exam) {
+    const startTime = new Date(Date.now() - 3600 * 1000).toISOString();
+    const endTime = new Date(Date.now() + 180 * 24 * 3600 * 1000).toISOString();
+    const math2ExamId = 'exam-seed-math2-1';
+    db.prepare(
+      `INSERT OR IGNORE INTO exams (
+        id, subject_id, title, description, teacher_id, duration, start_time, end_time,
+        max_attempts, score_policy, show_score_immediately, show_answer_policy,
+        shuffle, anti_cheat_switch, allow_late, status, created_at, updated_at
+      ) VALUES (?, 'math2', ?, ?, ?, 60, ?, ?, 5, 'highest', 1, 'immediate', 0, 0, 1, 'published', ?, ?)`
+    ).run(
+      math2ExamId,
+      '安徽省高二数学同步·五大核心操作题综合练测',
+      '对标人教 A 版选择性必修一至三册，覆盖空间向量建系、椭圆弦长探究、导数单调极值表、递推数列求和与概率回归统计 5 类交互实操题。',
+      teacherRow.id,
+      startTime,
+      endTime,
+      now,
+      now
+    );
+
+    const math2QIds = [
+      'seed-math2-sv-1',
+      'seed-math2-conic-1',
+      'seed-math2-calc-1',
+      'seed-math2-seq-1',
+      'seed-math2-prob-1',
+      'seed-math2-prob-2',
+    ];
+    const insertEqMath = db.prepare(
+      `INSERT OR IGNORE INTO exam_questions (id, exam_id, question_id, sort_order, score)
+       VALUES (?, ?, ?, ?, 100)`
+    );
+    math2QIds.forEach((qid, idx) => {
+      insertEqMath.run(`eq-seed-math2-${idx + 1}`, math2ExamId, qid, idx + 1);
+    });
+
+    db.prepare(
+      `INSERT OR IGNORE INTO exam_assignments (id, exam_id, target_type, target_id)
+       VALUES ('ea-seed-math2-1', ?, 'class', ?)`
+    ).run(math2ExamId, defaultClass.id);
+  }
 }
 
 export interface SubjectConfigSummary {
@@ -865,7 +930,9 @@ export function getPublicSubjectsConfig(dbArg?: Database.Database): {
   }>;
 
   const subjects: SubjectConfigSummary[] = rows.map((r) => {
-    const sid = (r.id === 'gt' ? 'gt' : 'it') as SubjectId;
+    const sid = (
+      r.id === 'gt' ? 'gt' : r.id === 'math2' ? 'math2' : 'it'
+    ) as SubjectId;
     return {
       id: sid,
       name: r.name,

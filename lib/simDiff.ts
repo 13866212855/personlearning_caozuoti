@@ -1,15 +1,20 @@
 import type {
+  CalculusLabState,
   CircuitState,
+  ConicLabState,
   ControlSystemState,
   CraftProcessState,
   DatabaseState,
   ExcelCell,
   ExcelState,
   FileState,
+  ProbStatLabState,
   PythonState,
   QuestionType,
+  SequenceLabState,
   SimulatorState,
   Sketch3ViewState,
+  SpaceVectorState,
   StructureState,
   WebState,
   WordParagraph,
@@ -388,6 +393,58 @@ export function describeChange(
           return { label: '修改卡尺读数', coalesceKey: 'craft-caliper', showToast: false };
         }
         return { label: '勾选安全操作规范', coalesceKey: null, showToast: false };
+      }
+      case 'space_vector': {
+        const p = prev as SpaceVectorState;
+        const n = next as SpaceVectorState;
+        if (p.selectedOrigin !== n.selectedOrigin || !jsonEq(p.axisMapping, n.axisMapping)) {
+          return { label: '调整空间坐标系原点与坐标轴', coalesceKey: null, showToast: false };
+        }
+        if (!jsonEq(p.pointCoords, n.pointCoords)) {
+          return { label: '填写空间点坐标', coalesceKey: 'math-sv-pts', showToast: false };
+        }
+        if (!jsonEq(p.computedVectors, n.computedVectors)) {
+          return { label: '填写空间向量或法向量', coalesceKey: 'math-sv-vecs', showToast: false };
+        }
+        return { label: '填写空间角或距离结果', coalesceKey: 'math-sv-ans', showToast: false };
+      }
+      case 'conic_lab': {
+        const p = prev as ConicLabState;
+        const n = next as ConicLabState;
+        if (!jsonEq(p.markedPoints, n.markedPoints)) {
+          return { label: '标记焦点/顶点关键坐标', coalesceKey: null, showToast: false };
+        }
+        if (p.standardEquation !== n.standardEquation) {
+          return { label: '编写圆锥曲线标准方程', coalesceKey: 'math-conic-eq', showToast: false };
+        }
+        return { label: '调整圆锥曲线参数与结论', coalesceKey: 'math-conic-val', showToast: false };
+      }
+      case 'calculus_lab': {
+        const p = prev as CalculusLabState;
+        const n = next as CalculusLabState;
+        if (p.probeX !== n.probeX) {
+          return { label: '拖动切线试探点', coalesceKey: 'math-calc-probe', showToast: false };
+        }
+        if (!jsonEq(p.signTable, n.signTable)) {
+          return { label: '填写导数符号与单调区间表', coalesceKey: null, showToast: false };
+        }
+        return { label: '编辑导数与极值分析', coalesceKey: 'math-calc-expr', showToast: false };
+      }
+      case 'sequence_lab': {
+        const p = prev as SequenceLabState;
+        const n = next as SequenceLabState;
+        if (p.methodChoice !== n.methodChoice || p.sumStrategy !== n.sumStrategy) {
+          return { label: '切换数列推导或求和方法', coalesceKey: null, showToast: false };
+        }
+        return { label: '推演数列通项或求和公式', coalesceKey: 'math-seq-expr', showToast: false };
+      }
+      case 'prob_stat_lab': {
+        const p = prev as ProbStatLabState;
+        const n = next as ProbStatLabState;
+        if (!jsonEq(p.distTable, n.distTable)) {
+          return { label: '编辑随机变量分布列概率', coalesceKey: 'math-prob-dist', showToast: false };
+        }
+        return { label: '更新概率统计计算结果', coalesceKey: 'math-prob-val', showToast: false };
       }
       default:
         break;

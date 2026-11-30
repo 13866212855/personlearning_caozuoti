@@ -1,5 +1,5 @@
 export type UserRole = 'super_admin' | 'teacher' | 'student';
-export type SubjectId = 'it' | 'gt';
+export type SubjectId = 'it' | 'gt' | 'math2';
 
 export type QuestionType =
   | 'word'
@@ -12,7 +12,12 @@ export type QuestionType =
   | 'circuit'
   | 'structure'
   | 'control'
-  | 'craft';
+  | 'craft'
+  | 'space_vector'
+  | 'conic_lab'
+  | 'calculus_lab'
+  | 'sequence_lab'
+  | 'prob_stat_lab';
 
 export type DifficultyLevel = '基础' | '中等' | '提高';
 export type QuestionStatus = 'draft' | 'published';
@@ -263,6 +268,141 @@ export interface CraftProcessState {
   caliperReading?: string;
 }
 
+// ==================== 高二数学 (math2) 仿真状态模型 ====================
+
+export interface SpaceVectorVertex {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface SpaceVectorEdge {
+  from: string;
+  to: string;
+  dashed?: boolean;
+}
+
+export interface SpaceVectorState {
+  solidTitle: string;
+  solidKind?: 'cuboid' | 'prism3' | 'pyramid4';
+  vertices: SpaceVectorVertex[];
+  edges: SpaceVectorEdge[];
+  originOptions: string[];
+  selectedOrigin: string;
+  axisMapping: { x: string; y: string; z: string };
+  axisOptions: string[];
+  targetPointLabels?: string[];
+  pointCoords: Record<string, { x: string; y: string; z: string }>;
+  targetVectorLabels?: string[];
+  computedVectors: Record<string, { x: string; y: string; z: string }>;
+  angleType?: 'line_plane' | 'dihedral' | 'line_line' | 'distance';
+  angleLabel?: string;
+  angleAnswer: string;
+}
+
+export interface ConicLabState {
+  problemTitle: string;
+  curveType: 'ellipse' | 'hyperbola' | 'parabola' | 'circle';
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+  markedPoints: Array<{ label: string; x: number; y: number }>;
+  showDirectrix: boolean;
+  directrixValue: string;
+  showAsymptotes: boolean;
+  asymptoteSlope: string;
+  paramA: string;
+  paramB: string;
+  paramC: string;
+  standardEquation: string;
+  eccentricity: string;
+  discriminantDelta: string;
+  chordLength: string;
+}
+
+export interface CalculusSignRow {
+  intervalLabel: string;
+  fPrimeSign: '+' | '-' | '0' | '';
+  monotonicity: '↗' | '↘' | '';
+  extremumType: 'none' | '极大值' | '极小值' | '端点';
+}
+
+export interface CalculusLabState {
+  problemTitle: string;
+  expressionDisplay: string;
+  curvePreset: {
+    kind: 'poly' | 'xlnx' | 'exp_poly';
+    coeffs: number[];
+    xMin: number;
+    xMax: number;
+  };
+  probeX: number;
+  derivativeExpr: string;
+  criticalPoints: string;
+  signTable: CalculusSignRow[];
+  tangentPointX: string;
+  tangentEquation: string;
+  localMax: string;
+  localMin: string;
+  closedInterval?: [number, number];
+  intervalMax: string;
+  intervalMin: string;
+}
+
+export interface SequenceLabState {
+  problemTitle: string;
+  givenRecurrence: string;
+  firstTerms: [string, string, string, string];
+  methodChoice:
+    | '等差等比公式法'
+    | '累加法'
+    | '累乘法'
+    | '构造等比数列法'
+    | 'S_n与a_n关系法'
+    | '';
+  auxiliaryTransform: string;
+  generalTermExpr: string;
+  sumStrategy:
+    | '公式直接求和'
+    | '错位相减法'
+    | '裂项相消法'
+    | '分组求和法'
+    | '倒序相加法'
+    | '';
+  sumExpr: string;
+}
+
+export interface ProbDistCol {
+  xLabel: string;
+  probExpr: string;
+}
+
+export interface ProbStatLabState {
+  problemTitle: string;
+  subMode: 'distribution' | 'regression_chi2';
+  distTable: ProbDistCol[];
+  expectationExpr: string;
+  varianceExpr: string;
+  scatterPoints: Array<{ x: number; y: number }>;
+  xBar: string;
+  yBar: string;
+  regSlopeB: string;
+  regInterceptA: string;
+  regEquation: string;
+  predictTargetX?: number;
+  predictedY: string;
+  contingency2x2?: [[number, number], [number, number]];
+  chi2Value: string;
+  independenceConclusion:
+    | '有99%把握有关'
+    | '有95%把握有关'
+    | '无充分理由认为有关'
+    | '';
+}
+
 export type SimulatorState =
   | WordState
   | ExcelState
@@ -274,7 +414,12 @@ export type SimulatorState =
   | CircuitState
   | StructureState
   | ControlSystemState
-  | CraftProcessState;
+  | CraftProcessState
+  | SpaceVectorState
+  | ConicLabState
+  | CalculusLabState
+  | SequenceLabState
+  | ProbStatLabState;
 
 export interface QuestionStep {
   index: number;

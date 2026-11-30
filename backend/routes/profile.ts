@@ -474,6 +474,11 @@ router.get('/stats', (req: AuthedRequest, res) => {
     structure: { sum: 0, count: 0 },
     control: { sum: 0, count: 0 },
     craft: { sum: 0, count: 0 },
+    space_vector: { sum: 0, count: 0 },
+    conic_lab: { sum: 0, count: 0 },
+    calculus_lab: { sum: 0, count: 0 },
+    sequence_lab: { sum: 0, count: 0 },
+    prob_stat_lab: { sum: 0, count: 0 },
   };
   const kpStats: Record<string, { sumPct: number; count: number }> = {};
 

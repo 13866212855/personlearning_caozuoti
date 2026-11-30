@@ -393,9 +393,11 @@ export default function AdminUsersTab() {
         `已设置教师「${u.realName || u.username}」默认工作台学科为：${
           nextSubjectId === 'gt'
             ? '高中通用技术'
-            : nextSubjectId === 'it'
-              ? '高中信息技术'
-              : '全学科'
+            : nextSubjectId === 'math2'
+              ? '高二数学'
+              : nextSubjectId === 'it'
+                ? '高中信息技术'
+                : '全学科'
         }`
       );
       void load(page);
@@ -701,6 +703,7 @@ export default function AdminUsersTab() {
                               <option value="">全学科</option>
                               <option value="it">高中信息技术</option>
                               <option value="gt">高中通用技术</option>
+                              <option value="math2">高二数学</option>
                             </select>
                           </div>
                           {u.isDefaultRegistrationTeacher && (
@@ -945,6 +948,7 @@ export default function AdminUsersTab() {
                   <option value="">全学科</option>
                   <option value="it">高中信息技术</option>
                   <option value="gt">高中通用技术</option>
+                  <option value="math2">高二数学</option>
                 </select>
               </label>
             </div>

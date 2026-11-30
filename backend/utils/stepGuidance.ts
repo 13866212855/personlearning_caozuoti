@@ -678,6 +678,233 @@ function buildGuidanceForCheckpoint(
     }
   }
 
+  if (qType === 'space_vector') {
+    switch (cp.ruleType) {
+      case 'space_origin_axes':
+        return {
+          concreteSteps: [
+            '观察右侧三维线框图，找出有三条两两互相垂直棱相交的顶点作为原点 O。',
+            '在「建立空间直角坐标系」栏分别选定原点 O 及 x 轴、y 轴、z 轴对应的棱方向（如 AB、AD、AP）。',
+          ],
+          pitfallTip: '三条坐标轴方向必须两两互相垂直（不能选斜棱作为直角坐标轴）。',
+          demoTopic: 'math2_space_vector',
+          demoLabel: '空间直角坐标系建系与法向量求解演示',
+        };
+      case 'space_point_coord':
+        return {
+          concreteSteps: [
+            `以你选定的原点 O 为 (0,0,0)，按 x/y/z 轴方向正负分别量出点 ${String(p.pointLabel || '')} 的分量。`,
+            '若该点为某条棱的中点，可使用中点坐标公式 ((x1+x2)/2, (y1+y2)/2, (z1+z2)/2) 填入（支持分数如 1/2）。',
+          ],
+          pitfallTip: '注意坐标轴正方向若选在反方向（如 DA vs AD），对应坐标符号也会取反！',
+          demoTopic: 'math2_space_vector',
+          demoLabel: '空间点坐标定位演示',
+        };
+      case 'space_vector_value':
+        return {
+          concreteSteps: [
+            p.kind === 'normal'
+              ? '设法向量 n=(x,y,z)，列方程组 n·v1=0 且 n·v2=0（其中 v1, v2 为平面内两条不共线向量）。'
+              : `计算向量 ${String(p.vectorKey || '')} = 终点坐标 - 起点坐标。`,
+            '对法向量任取一个非零分量赋简单整数（如令 x=1 或 z=1），解出另外两个分量并填入工作台。',
+          ],
+          pitfallTip: '法向量有无穷多个（互为非零共线向量），任取一组最简整数即可，切勿填零向量 (0,0,0)。',
+          demoTopic: 'math2_space_vector',
+          demoLabel: '平面法向量待定系数求解演示',
+        };
+      default:
+        return {
+          concreteSteps: [
+            '核对所求角类型：异面直线角 cosθ = |u·v|/(|u||v|)；线面角 sinθ = |u·n|/(|u||n|)；点面距 d = |AP·n|/|n|。',
+            '在结果栏可输入带根号的简化形式，如 sqrt(2)/2 或 √2/2（系统支持数学等价自动判定）。',
+          ],
+          pitfallTip: '直线与平面所成角求的是正弦值 sinθ = |cos<u,n>|，不要与 cosθ 混淆！',
+          demoTopic: 'math2_space_vector',
+          demoLabel: '空间角与距离计算演示',
+        };
+    }
+  }
+
+  if (qType === 'conic_lab') {
+    switch (cp.ruleType) {
+      case 'conic_mark_points':
+        return {
+          concreteSteps: [
+            '根据题目给定的长轴/焦距/准线条件求出焦点或顶点坐标。',
+            '直接在右侧「平面直角坐标系」网格上点击对应的整数或半整数坐标点，完成关键点标点。',
+          ],
+          pitfallTip: '点击坐标系时注意核对下方已标点列表中的 (x, y) 坐标数值，点错可点击移除。',
+          demoTopic: 'math2_conic_lab',
+          demoLabel: '圆锥曲线关键点标记与性质探究演示',
+        };
+      case 'conic_geometry_params':
+        return {
+          concreteSteps: [
+            '核对曲线类型与焦点所在坐标轴（x 轴还是 y 轴），理清椭圆 a²=b²+c²、双曲线 c²=a²+b²、抛物线 p 的几何关系。',
+            '在右侧参数栏依次填入 a、b、c、离心率 e 或准线/渐近线斜率（根号可写 sqrt(3)）。',
+          ],
+          pitfallTip: '椭圆是 a²=b²+c²（a 最大，e<1），双曲线是 c²=a²+b²（c 最大，e>1），切勿记混！',
+          demoTopic: 'math2_conic_lab',
+          demoLabel: '圆锥曲线基本量 a,b,c,e 关系演示',
+        };
+      case 'conic_standard_equation':
+        return {
+          concreteSteps: [
+            '确定标准方程模板（椭圆加号连接，双曲线减号连接，焦点所在轴决定 x²/y² 分母谁对应 a²）。',
+            '在「标准方程」栏输入合法等式（如 x^2/4 + y^2/3 = 1 或 y^2 = 4x）。',
+          ],
+          pitfallTip: '一定要写出包含“=”的完整方程（例如 x^2/4 + y^2/3 = 1），不要只写左半边。',
+          demoTopic: 'math2_conic_lab',
+          demoLabel: '圆锥曲线标准方程输入规范演示',
+        };
+      default:
+        return {
+          concreteSteps: [
+            '将直线方程与曲线方程联立消去 y（或 x）化为一元二次方程 Ax²+Bx+C=0。',
+            '先算判别式 Δ=B²-4AC，再用弦长公式 |AB|=√(1+k²)·√Δ/|A| 填入结果。',
+          ],
+          pitfallTip: '计算弦长时千万不要忘记乘以系数 √(1+k²)！',
+          demoTopic: 'math2_conic_lab',
+          demoLabel: '直线与圆锥曲线联立及弦长计算演示',
+        };
+    }
+  }
+
+  if (qType === 'calculus_lab') {
+    switch (cp.ruleType) {
+      case 'calculus_derivative':
+        return {
+          concreteSteps: [
+            '先求导函数 f\'(x) 并填入框中（如 3x^2 - 3），支持幂函数 x^n、指数 e^x 与对数 ln(x) 写法。',
+            '解方程 f\'(x)=0 得到驻点（若有多个驻点请用英文逗号分隔，如 -1, 1），并注意定义域限制（如 x>0）。',
+          ],
+          pitfallTip: '填写多个驻点时请用逗号隔开（如 -1, 1），不要遗漏定义域检验。',
+          demoTopic: 'math2_calculus_lab',
+          demoLabel: '导数求解与驻点分析演示',
+        };
+      case 'calculus_sign_table':
+        return {
+          concreteSteps: [
+            '在各个被驻点分割开的子区间内任取一个试探值代入 f\'(x)（也可以拖动右侧图像「切线试探滑块」观察切线斜率正负）。',
+            '在「导数符号与单调性表」中逐行选择 f\'(x) 符号（+ / -）以及对应单调箭头（↗ / ↘）。',
+          ],
+          pitfallTip: '导数正（f\'>0）对应单调递增（↗），导数负（f\'<0）对应单调递减（↘）。',
+          demoTopic: 'math2_calculus_lab',
+          demoLabel: '导数正负符号表填写演示',
+        };
+      case 'calculus_tangent_line':
+        return {
+          concreteSteps: [
+            '确定切点横坐标 x0，计算切点纵坐标 y0=f(x0) 及切线斜率 k=f\'(x0)。',
+            '用点斜式 y - y0 = k(x - x0) 整理后在切线方程框中输入完整方程（如 y = 9x - 14）。',
+          ],
+          pitfallTip: '切线方程必须包含等号（如 y = 9x - 14），不能只写斜率。',
+          demoTopic: 'math2_calculus_lab',
+          demoLabel: '导数几何意义与切线方程求解演示',
+        };
+      default:
+        return {
+          concreteSteps: [
+            '由左正右负确定极大值点，左负右正确定极小值点，分别算出极值填入。',
+            '求闭区间 [a, b] 最值时，必须把极值与区间两个端点值 f(a)、f(b) 一起比较大小！',
+          ],
+          pitfallTip: '闭区间上的最大值不一定就是极大值，务必代入两端点验证对比。',
+          demoTopic: 'math2_calculus_lab',
+          demoLabel: '函数极值与闭区间最值比较演示',
+        };
+    }
+  }
+
+  if (qType === 'sequence_lab') {
+    switch (cp.ruleType) {
+      case 'sequence_first_terms':
+        return {
+          concreteSteps: [
+            '依据已知首项 a_1 与递推公式，逐项向右代入算出 a_1, a_2, a_3, a_4 填入网格。',
+            '对照相邻项的差值 (a_{n+1}-a_n) 与比值 (a_{n+1}/a_n) 观察数列变化规律。',
+          ],
+          pitfallTip: '算错一项会让后续多项连续偏离，先确保前 4 项运算零失误。',
+          demoTopic: 'math2_sequence_lab',
+          demoLabel: '数列前几项试算与递推洞察演示',
+        };
+      case 'sequence_method_transform':
+        return {
+          concreteSteps: [
+            '根据递推结构选择对应推导方法（如 a_{n+1}=pa_n+q 选「构造等比数列法」，a_{n+1}-a_n=f(n) 选「累加法」）。',
+            '在辅助构造变换栏写清关键变形关系（如 a_{n+1}+1 = 2(a_n+1)）。',
+          ],
+          pitfallTip: '使用构造等比法时要同时说明添加的常数与新等比数列的公比。',
+          demoTopic: 'math2_sequence_lab',
+          demoLabel: '递推数列构造通项方法演示',
+        };
+      case 'sequence_general_term':
+        return {
+          concreteSteps: [
+            '将推导所得的通项公式 a_n 用含 n 的代数式填入输入框（如 2^n - 1）。',
+            '建议代回 n=1, 2, 3 检验算出的值是否与第 1 步前几项完全一致。',
+          ],
+          pitfallTip: '请务必使用小写字母 n 表示项数，幂运算写为 2^n 或 2^(n-1)。',
+          demoTopic: 'math2_sequence_lab',
+          demoLabel: '数列通项公式验证方法演示',
+        };
+      default:
+        return {
+          concreteSteps: [
+            '先在「求和方法选择」下拉框选出匹配结构的方法（如等差+等比选分组求和，n·2^n 选错位相减，1/[n(n+1)] 选裂项相消）。',
+            '在「前 n 项和 S_n」栏填入化简后的表达式，可代入 n=1 检验是否等于 a_1、n=2 是否等于 a_1+a_2！',
+          ],
+          pitfallTip: '检查 S_n 最有效的妙招：令 n=1 看是否等于 a_1，令 n=2 看是否等于 a_1+a_2！',
+          demoTopic: 'math2_sequence_lab',
+          demoLabel: '数列典型求和方法与验算技巧演示',
+        };
+    }
+  }
+
+  if (qType === 'prob_stat_lab') {
+    switch (cp.ruleType) {
+      case 'prob_dist_sum_one':
+        return {
+          concreteSteps: [
+            '先理清随机变量 X 的全部可能取值，再分别利用独立重复试验、超几何或古典概型算出每一项的概率。',
+            '在分布列表格逐列填入分数或小数（如 1/8），确认上方「概率和 ∑P_i」指示条严格显示为 1.0000。',
+          ],
+          pitfallTip: '二项分布 P(X=k) 切忌漏掉组合数 C(n,k)；分布列所有概率和必须严格等于 1。',
+          demoTopic: 'math2_prob_stat_lab',
+          demoLabel: '离散型随机变量分布列构建演示',
+        };
+      case 'prob_expectation_variance':
+        return {
+          concreteSteps: [
+            '期望公式 E(X) = ∑ x_i·p_i（若是二项分布 X~B(n,p) 可直接用 E(X)=np）。',
+            '方差公式 D(X) = ∑ (x_i - E(X))²·p_i（或二项分布 D(X)=np(1-p)），可填分数如 3/2、3/4。',
+          ],
+          pitfallTip: '注意方差公式也可以用 D(X) = E(X²) - [E(X)]² 简化运算。',
+          demoTopic: 'math2_prob_stat_lab',
+          demoLabel: '数学期望与方差求解演示',
+        };
+      case 'stat_linear_regression':
+        return {
+          concreteSteps: [
+            '先求样本平均值 x̄ 与 ȳ，再利用最小二乘法公式计算斜率 b̂ 与截距 â = ȳ - b̂x̄。',
+            '在回归方程栏输入完整方程（如 y = 2.1x + 0.7），并将目标 x 代入方程求预测值 ŷ。',
+          ],
+          pitfallTip: '经验回归直线必定经过样本中心点 (x̄, ȳ)，算完可把 x̄ 代入看是否正好得到 ȳ。',
+          demoTopic: 'math2_prob_stat_lab',
+          demoLabel: '一元线性回归方程与散点拟合演示',
+        };
+      default:
+        return {
+          concreteSteps: [
+            '根据 2×2 列联表数据套用公式 χ² = n(ad-bc)² / [(a+b)(c+d)(a+c)(b+d)] 计算 χ² 数值。',
+            '将 χ² 与临界值（3.841 对应 95%，6.635 对应 99%）对比并选定独立性检验结论。',
+          ],
+          pitfallTip: '算 χ² 时注意分母是四个边缘和（行和与列和）的乘积，样本总数 n = a+b+c+d。',
+          demoTopic: 'math2_prob_stat_lab',
+          demoLabel: '2×2 列联表独立性检验 χ² 演示',
+        };
+    }
+  }
+
   // File management
   if (cp.ruleType === 'file_exists') {
     if (p.itemType === 'shortcut') {
@@ -784,7 +1011,17 @@ export function buildStepGuidance(
                             ? 'control_closed_loop'
                             : qType === 'craft'
                               ? 'craft_metal_order'
-                              : 'file_create',
+                              : qType === 'space_vector'
+                                ? 'math2_space_vector'
+                                : qType === 'conic_lab'
+                                  ? 'math2_conic_lab'
+                                  : qType === 'calculus_lab'
+                                    ? 'math2_calculus_lab'
+                                    : qType === 'sequence_lab'
+                                      ? 'math2_sequence_lab'
+                                      : qType === 'prob_stat_lab'
+                                        ? 'math2_prob_stat_lab'
+                                        : 'file_create',
         demoLabel: '操作演示指南',
       };
     }

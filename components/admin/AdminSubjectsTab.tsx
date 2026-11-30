@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   BookOpenCheck,
   CheckCircle2,
+  Compass,
   Cpu,
   Layers,
   Loader2,
@@ -129,7 +130,7 @@ export default function AdminSubjectsTab() {
   }
 
   return (
-    <form onSubmit={handleSave} className="space-y-5 max-w-4xl">
+    <form onSubmit={handleSave} className="space-y-5 max-w-6xl">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-900">学科与站点配置</h2>
@@ -194,7 +195,7 @@ export default function AdminSubjectsTab() {
       </div>
 
       {/* Subject Cards */}
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
         {subjects.map((sub) => {
           const st = stats[sub.id] || {
             kpCount: 0,
@@ -203,7 +204,8 @@ export default function AdminSubjectsTab() {
             teacherCount: 0,
           };
           const isDefault = defaultSubjectId === sub.id;
-          const Icon = sub.id === 'gt' ? Cpu : BookOpenCheck;
+          const Icon =
+            sub.id === 'gt' ? Cpu : sub.id === 'math2' ? Compass : BookOpenCheck;
 
           return (
             <div
@@ -219,7 +221,11 @@ export default function AdminSubjectsTab() {
                   <div
                     className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                       sub.isEnabled
-                        ? 'bg-sky-600 text-white'
+                        ? sub.id === 'math2'
+                          ? 'bg-indigo-600 text-white'
+                          : sub.id === 'gt'
+                            ? 'bg-teal-600 text-white'
+                            : 'bg-sky-600 text-white'
                         : 'bg-slate-200 text-slate-500'
                     }`}
                   >

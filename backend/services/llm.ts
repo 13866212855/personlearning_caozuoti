@@ -547,6 +547,110 @@ initialState 与 referenceAnswer 的 JSON 结构必须严格为：
 - "craft_tool_match": { "step": "划线", "expectedTool": "划针与钢直尺" }
 - "craft_safety_checked": { "requiredChecks": ["台钻钻孔时严禁佩戴手套"], "forbiddenChecks": ["戴线手套钻孔"] }
 - "craft_reading_approx": { "expectedReading": 23.35, "tolerance": 0.03 }`,
+
+    space_vector: `题型：高二数学（安徽同步） - 空间向量与立体几何建系。
+initialState 与 referenceAnswer 的 JSON 结构必须严格为：
+{
+  "solidTitle": "立体几何模型名称",
+  "solidKind": "pyramid4",
+  "vertices": [{ "id": "A", "label": "A", "x": 0, "y": 0, "z": 0 }],
+  "edges": [{ "from": "A", "to": "B", "dashed": false }],
+  "originOptions": ["A", "B", "C", "D"],
+  "selectedOrigin": "A",
+  "axisMapping": { "x": "AB", "y": "AD", "z": "AP" },
+  "axisOptions": ["AB", "AD", "AP"],
+  "targetPointLabels": ["P", "B", "C"],
+  "pointCoords": { "P": { "x": "0", "y": "0", "z": "2" } },
+  "targetVectorLabels": ["PB", "n"],
+  "computedVectors": { "n": { "x": "1", "y": "0", "z": "1" } },
+  "angleType": "line_plane",
+  "angleLabel": "sinθ（线面角正弦值）",
+  "angleAnswer": "sqrt(2)/2"
+}
+可用的 ruleType 与 params：
+- "space_origin_axes": { "allowedOrigins": ["A"] }
+- "space_point_coord": { "pointLabel": "P" }
+- "space_vector_value": { "vectorKey": "n", "kind": "normal", "planePoints": ["P", "B", "C"] }
+- "space_angle_distance": { "expected": "sqrt(2)/2" }`,
+
+    conic_lab: `题型：高二数学（安徽同步） - 直线、圆与圆锥曲线探究。
+initialState 与 referenceAnswer 的 JSON 结构必须严格为：
+{
+  "problemTitle": "圆锥曲线探究任务",
+  "curveType": "ellipse",
+  "xMin": -4, "xMax": 4, "yMin": -3, "yMax": 3,
+  "markedPoints": [{ "label": "F2", "x": 1, "y": 0 }],
+  "showDirectrix": false, "directrixValue": "",
+  "showAsymptotes": false, "asymptoteSlope": "",
+  "paramA": "2", "paramB": "sqrt(3)", "paramC": "1",
+  "standardEquation": "x^2/4 + y^2/3 = 1",
+  "eccentricity": "1/2",
+  "discriminantDelta": "288",
+  "chordLength": "24/7"
+}
+可用的 ruleType 与 params：
+- "conic_mark_points": { "expectedPoints": [{ "label": "F2", "x": 1, "y": 0 }] }
+- "conic_geometry_params": { "paramA": "2", "paramB": "sqrt(3)", "paramC": "1", "eccentricity": "1/2" }
+- "conic_standard_equation": { "expectedEquation": "x^2/4 + y^2/3 = 1" }
+- "conic_discriminant_chord": { "expectedDelta": "288", "expectedChord": "24/7" }`,
+
+    calculus_lab: `题型：高二数学（安徽同步） - 导数单调性与极值分析。
+initialState 与 referenceAnswer 的 JSON 结构必须严格为：
+{
+  "problemTitle": "导数极值任务",
+  "expressionDisplay": "f(x) = x^3 - 3x + 2",
+  "curvePreset": { "kind": "poly", "coeffs": [2, -3, 0, 1], "xMin": -2.6, "xMax": 2.6 },
+  "probeX": 0,
+  "derivativeExpr": "3x^2 - 3",
+  "criticalPoints": "-1, 1",
+  "signTable": [{ "intervalLabel": "(-∞, -1)", "fPrimeSign": "+", "monotonicity": "↗", "extremumType": "none" }],
+  "tangentPointX": "2",
+  "tangentEquation": "y = 9x - 14",
+  "localMax": "4", "localMin": "0",
+  "closedInterval": [-2, 2],
+  "intervalMax": "4", "intervalMin": "0"
+}
+可用的 ruleType 与 params：
+- "calculus_derivative": { "expectedDerivative": "3x^2 - 3", "expectedCriticalPoints": "-1, 1" }
+- "calculus_sign_table": { "expectedRows": [{ "fPrimeSign": "+", "monotonicity": "↗" }] }
+- "calculus_tangent_line": { "expectedPointX": "2", "expectedEquation": "y = 9x - 14" }
+- "calculus_extrema_bounds": { "localMax": "4", "localMin": "0", "intervalMax": "4", "intervalMin": "0" }`,
+
+    sequence_lab: `题型：高二数学（安徽同步） - 数列递推与求和推演。
+initialState 与 referenceAnswer 的 JSON 结构必须严格为：
+{
+  "problemTitle": "数列递推与求和任务",
+  "givenRecurrence": "a_1 = 1, a_{n+1} = 2a_n + 1",
+  "firstTerms": ["1", "3", "7", "15"],
+  "methodChoice": "构造等比数列法",
+  "auxiliaryTransform": "a_{n+1}+1 = 2(a_n+1)",
+  "generalTermExpr": "2^n - 1",
+  "sumStrategy": "分组求和法",
+  "sumExpr": "2^(n+1) - n - 2"
+}
+可用的 ruleType 与 params：
+- "sequence_first_terms": { "expectedTerms": ["1", "3", "7", "15"] }
+- "sequence_method_transform": { "expectedMethod": "构造等比数列法", "keywords": ["+1", "2"] }
+- "sequence_general_term": { "expectedExpr": "2^n - 1" }
+- "sequence_sum_expr": { "expectedStrategy": "分组求和法", "expectedExpr": "2^(n+1) - n - 2" }`,
+
+    prob_stat_lab: `题型：高二数学（安徽同步） - 概率分布与回归统计实验。
+initialState 与 referenceAnswer 的 JSON 结构必须严格为：
+{
+  "problemTitle": "概率统计任务",
+  "subMode": "distribution",
+  "distTable": [{ "xLabel": "0", "probExpr": "1/8" }, { "xLabel": "1", "probExpr": "3/8" }],
+  "expectationExpr": "3/2",
+  "varianceExpr": "3/4",
+  "scatterPoints": [],
+  "xBar": "", "yBar": "", "regSlopeB": "", "regInterceptA": "", "regEquation": "", "predictedY": "",
+  "chi2Value": "", "independenceConclusion": ""
+}
+可用的 ruleType 与 params：
+- "prob_dist_sum_one": { "expectedProbs": ["1/8", "3/8"] }
+- "prob_expectation_variance": { "expectedE": "3/2", "expectedD": "3/4" }
+- "stat_linear_regression": { "xBar": "3", "yBar": "7", "slopeB": "2.1", "interceptA": "0.7", "expectedEquation": "y = 2.1x + 0.7", "predictedY": "13.3" }
+- "stat_chi2_independence": { "expectedChi2": "16.67", "tolerance": 0.1, "expectedConclusion": "有99%把握有关" }`,
   };
 
   const subjectMeta = SUBJECT_PACKS[getSubjectForType(type)];
@@ -861,6 +965,82 @@ export async function generateQuestionWithAi(params: {
           if (!s.selectedTools || typeof s.selectedTools !== 'object') s.selectedTools = {};
           if (!Array.isArray(s.safetyOptions)) s.safetyOptions = [];
           if (!Array.isArray(s.safetyChecks)) s.safetyChecks = [];
+        } else if (params.type === 'space_vector') {
+          s.solidTitle = String(s.solidTitle || '立体几何空间建系');
+          if (!Array.isArray(s.vertices)) s.vertices = [];
+          if (!Array.isArray(s.edges)) s.edges = [];
+          if (!Array.isArray(s.originOptions)) s.originOptions = [];
+          s.selectedOrigin = String(s.selectedOrigin || '');
+          if (!s.axisMapping || typeof s.axisMapping !== 'object') {
+            s.axisMapping = { x: '', y: '', z: '' };
+          }
+          if (!Array.isArray(s.axisOptions)) s.axisOptions = [];
+          if (!s.pointCoords || typeof s.pointCoords !== 'object') s.pointCoords = {};
+          if (!s.computedVectors || typeof s.computedVectors !== 'object') s.computedVectors = {};
+          s.angleAnswer = String(s.angleAnswer || '');
+        } else if (params.type === 'conic_lab') {
+          s.problemTitle = String(s.problemTitle || '圆锥曲线探究');
+          s.curveType = (['ellipse', 'hyperbola', 'parabola', 'circle'].includes(String(s.curveType))
+            ? s.curveType
+            : 'ellipse');
+          s.xMin = Number(s.xMin ?? -4);
+          s.xMax = Number(s.xMax ?? 4);
+          s.yMin = Number(s.yMin ?? -3);
+          s.yMax = Number(s.yMax ?? 3);
+          if (!Array.isArray(s.markedPoints)) s.markedPoints = [];
+          s.showDirectrix = Boolean(s.showDirectrix);
+          s.directrixValue = String(s.directrixValue || '');
+          s.showAsymptotes = Boolean(s.showAsymptotes);
+          s.asymptoteSlope = String(s.asymptoteSlope || '');
+          s.paramA = String(s.paramA || '');
+          s.paramB = String(s.paramB || '');
+          s.paramC = String(s.paramC || '');
+          s.standardEquation = String(s.standardEquation || '');
+          s.eccentricity = String(s.eccentricity || '');
+          s.discriminantDelta = String(s.discriminantDelta || '');
+          s.chordLength = String(s.chordLength || '');
+        } else if (params.type === 'calculus_lab') {
+          s.problemTitle = String(s.problemTitle || '导数单调性与极值分析');
+          s.expressionDisplay = String(s.expressionDisplay || 'f(x)');
+          if (!s.curvePreset || typeof s.curvePreset !== 'object') {
+            s.curvePreset = { kind: 'poly', coeffs: [0, 0, 1], xMin: -3, xMax: 3 };
+          }
+          s.probeX = Number(s.probeX ?? 0);
+          s.derivativeExpr = String(s.derivativeExpr || '');
+          s.criticalPoints = String(s.criticalPoints || '');
+          if (!Array.isArray(s.signTable)) s.signTable = [];
+          s.tangentPointX = String(s.tangentPointX || '');
+          s.tangentEquation = String(s.tangentEquation || '');
+          s.localMax = String(s.localMax || '');
+          s.localMin = String(s.localMin || '');
+          s.intervalMax = String(s.intervalMax || '');
+          s.intervalMin = String(s.intervalMin || '');
+        } else if (params.type === 'sequence_lab') {
+          s.problemTitle = String(s.problemTitle || '数列递推与求和');
+          s.givenRecurrence = String(s.givenRecurrence || '');
+          if (!Array.isArray(s.firstTerms) || s.firstTerms.length < 4) {
+            s.firstTerms = ['', '', '', ''];
+          }
+          s.methodChoice = String(s.methodChoice || '');
+          s.auxiliaryTransform = String(s.auxiliaryTransform || '');
+          s.generalTermExpr = String(s.generalTermExpr || '');
+          s.sumStrategy = String(s.sumStrategy || '');
+          s.sumExpr = String(s.sumExpr || '');
+        } else if (params.type === 'prob_stat_lab') {
+          s.problemTitle = String(s.problemTitle || '概率分布与统计实验');
+          s.subMode = s.subMode === 'regression_chi2' ? 'regression_chi2' : 'distribution';
+          if (!Array.isArray(s.distTable)) s.distTable = [];
+          s.expectationExpr = String(s.expectationExpr || '');
+          s.varianceExpr = String(s.varianceExpr || '');
+          if (!Array.isArray(s.scatterPoints)) s.scatterPoints = [];
+          s.xBar = String(s.xBar || '');
+          s.yBar = String(s.yBar || '');
+          s.regSlopeB = String(s.regSlopeB || '');
+          s.regInterceptA = String(s.regInterceptA || '');
+          s.regEquation = String(s.regEquation || '');
+          s.predictedY = String(s.predictedY || '');
+          s.chi2Value = String(s.chi2Value || '');
+          s.independenceConclusion = String(s.independenceConclusion || '');
         }
         return s;
       };

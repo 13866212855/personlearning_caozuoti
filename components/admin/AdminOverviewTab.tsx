@@ -110,6 +110,7 @@ export default function AdminOverviewTab() {
                 { id: 'all', label: '全部题型' },
                 { id: 'it', label: '高中信息技术' },
                 { id: 'gt', label: '高中通用技术' },
+                { id: 'math2', label: '高二数学' },
               ] as const
             ).map((t) => (
               <button
@@ -146,7 +147,11 @@ export default function AdminOverviewTab() {
                 <div className="h-3 bg-slate-100 rounded-full overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all ${
-                      sub === 'gt' ? 'bg-teal-600' : 'bg-sky-600'
+                      sub === 'gt'
+                        ? 'bg-teal-600'
+                        : sub === 'math2'
+                          ? 'bg-indigo-600'
+                          : 'bg-sky-600'
                     }`}
                     style={{
                       width: `${Math.max(item.count > 0 ? 4 : 0, (item.count / maxCount) * 100)}%`,

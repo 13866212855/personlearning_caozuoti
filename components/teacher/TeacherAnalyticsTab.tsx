@@ -1073,6 +1073,13 @@ export default function TeacherAnalyticsTab({
                     </option>
                   ))}
                 </optgroup>
+                <optgroup label="高二数学">
+                  {SUBJECT_PACKS.math2.questionTypes.map((t) => (
+                    <option key={t} value={t}>
+                      {TYPE_LABELS[t]}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </label>
 

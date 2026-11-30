@@ -229,6 +229,11 @@ router.get('/overview', (_req, res) => {
     structure: { sum: 0, count: 0 },
     control: { sum: 0, count: 0 },
     craft: { sum: 0, count: 0 },
+    space_vector: { sum: 0, count: 0 },
+    conic_lab: { sum: 0, count: 0 },
+    calculus_lab: { sum: 0, count: 0 },
+    sequence_lab: { sum: 0, count: 0 },
+    prob_stat_lab: { sum: 0, count: 0 },
   };
 
   const legacyByType = db
@@ -324,12 +329,12 @@ router.put('/subjects', (req: AuthedRequest, res) => {
     subjects: z
       .array(
         z.object({
-          id: z.enum(['it', 'gt']),
+          id: z.enum(['it', 'gt', 'math2']),
           isEnabled: z.boolean(),
         })
       )
       .min(1),
-    defaultSubjectId: z.enum(['it', 'gt']),
+    defaultSubjectId: z.enum(['it', 'gt', 'math2']),
     customSiteTitle: z.string().trim().max(60).optional(),
   });
   const parsed = schema.safeParse(req.body);
@@ -563,7 +568,7 @@ router.get('/questions', (req, res) => {
     where.push('(q.title LIKE ? OR q.scenario LIKE ? OR q.knowledge_points_json LIKE ?)');
     args.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`);
   }
-  if (subjectId && ['it', 'gt'].includes(subjectId)) {
+  if (subjectId && ['it', 'gt', 'math2'].includes(subjectId)) {
     where.push('q.subject_id = ?');
     args.push(subjectId);
   }
@@ -1754,7 +1759,7 @@ router.post('/users/teacher', async (req: AuthedRequest, res) => {
     password: z.string().min(6, '初始密码至少 6 位').max(64),
     defaultClassName: z.string().trim().max(40).default('高一(1)班'),
     defaultGrade: z.string().trim().max(20).default('高一'),
-    subjectId: z.enum(['', 'it', 'gt']).default(''),
+    subjectId: z.enum(['', 'it', 'gt', 'math2']).default(''),
     setAsDefaultRegistration: z.boolean().default(false),
     assignStarterQuestions: z.boolean().default(true),
     starterQuestionIds: z.array(z.string().trim().min(1)).max(30).optional(),
@@ -2129,7 +2134,7 @@ router.patch('/users/:id/status', (req: AuthedRequest, res) => {
 
 router.patch('/users/:id/subject', (req: AuthedRequest, res) => {
   const schema = z.object({
-    subjectId: z.enum(['', 'it', 'gt']),
+    subjectId: z.enum(['', 'it', 'gt', 'math2']),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {

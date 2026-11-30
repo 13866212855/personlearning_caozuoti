@@ -3,17 +3,22 @@
 import { useEffect, useRef } from 'react';
 import { Redo2, Undo2, X } from 'lucide-react';
 import type {
+  CalculusLabState,
   CircuitState,
+  ConicLabState,
   ControlSystemState,
   CraftProcessState,
   DatabaseState,
   ExcelState,
   FileState,
+  ProbStatLabState,
   PythonState,
   QuestionAsset,
   QuestionType,
+  SequenceLabState,
   SimulatorState,
   Sketch3ViewState,
+  SpaceVectorState,
   StructureState,
   WebState,
   WordState,
@@ -30,6 +35,11 @@ import CircuitSimulator from './CircuitSimulator';
 import StructureSimulator from './StructureSimulator';
 import ControlSystemSimulator from './ControlSystemSimulator';
 import CraftProcessSimulator from './CraftProcessSimulator';
+import SpaceVectorSimulator from './SpaceVectorSimulator';
+import ConicLabSimulator from './ConicLabSimulator';
+import CalculusLabSimulator from './CalculusLabSimulator';
+import SequenceLabSimulator from './SequenceLabSimulator';
+import ProbStatLabSimulator from './ProbStatLabSimulator';
 
 interface SimulatorRendererProps {
   type: QuestionType;
@@ -215,6 +225,56 @@ export default function SimulatorRenderer({
         <CraftProcessSimulator
           key={innerKey}
           value={value as CraftProcessState}
+          onChange={simOnChange}
+          readOnly={readOnly}
+        />
+      );
+    }
+    if (type === 'space_vector') {
+      return (
+        <SpaceVectorSimulator
+          key={innerKey}
+          value={value as SpaceVectorState}
+          onChange={simOnChange}
+          readOnly={readOnly}
+        />
+      );
+    }
+    if (type === 'conic_lab') {
+      return (
+        <ConicLabSimulator
+          key={innerKey}
+          value={value as ConicLabState}
+          onChange={simOnChange}
+          readOnly={readOnly}
+        />
+      );
+    }
+    if (type === 'calculus_lab') {
+      return (
+        <CalculusLabSimulator
+          key={innerKey}
+          value={value as CalculusLabState}
+          onChange={simOnChange}
+          readOnly={readOnly}
+        />
+      );
+    }
+    if (type === 'sequence_lab') {
+      return (
+        <SequenceLabSimulator
+          key={innerKey}
+          value={value as SequenceLabState}
+          onChange={simOnChange}
+          readOnly={readOnly}
+        />
+      );
+    }
+    if (type === 'prob_stat_lab') {
+      return (
+        <ProbStatLabSimulator
+          key={innerKey}
+          value={value as ProbStatLabState}
           onChange={simOnChange}
           readOnly={readOnly}
         />

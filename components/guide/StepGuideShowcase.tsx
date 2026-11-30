@@ -4,9 +4,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
+  BarChart3,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Compass,
   Cpu,
   Database,
   DraftingCompass,
@@ -16,11 +18,14 @@ import {
   FolderOpen,
   GitBranch,
   Lightbulb,
+  ListOrdered,
   MousePointerClick,
+  Orbit,
   Pause,
   Play,
   RotateCcw,
   Terminal,
+  TrendingUp,
   Triangle,
   Wrench,
 } from 'lucide-react';
@@ -99,6 +104,14 @@ interface DemoFrame {
     craftSteps?: string[];
     craftToolsReady?: boolean;
     craftCaliperText?: string;
+    // Math2 (高二数学·安徽同步)
+    mathTitle?: string;
+    mathHighlight?: string;
+    mathFormula?: string;
+    mathPoints?: string[];
+    mathStatus?: string;
+    mathSignRows?: Array<{ interval: string; sign: string; mono: string }>;
+    mathTerms?: string[];
   };
 }
 
@@ -1125,6 +1138,179 @@ export const GUIDE_TOPICS: GuideTopicConfig[] = [
       },
     ],
   },
+  // ================= MATH2: SPACE VECTOR =================
+  {
+    id: 'math2_space_vector',
+    category: 'space_vector',
+    label: '空间向量建系、法向量求取与线面角/二面角',
+    summary: '在几何体上选定两两垂直的三棱作为 x/y/z 轴建系，标出关键顶点坐标并求解法向量与空间角。',
+    pitfall: '即使你选用了不同于参考答案的原点与坐标轴映射，只要三轴两两垂直且几何体坐标自洽，系统会自动进行刚体变换等效判定给满分！',
+    frames: [
+      {
+        title: '第 1 步：在立体图形上选取正交原点与三轴方向',
+        actionText: '点击底面直角顶点设为原点 O，下拉指派 x/y/z 轴对应的棱方向，确认三轴两两垂直提示灯变绿。',
+        highlightControl: 'math_sv_basis',
+        tip: '正方体/长方体通常选底面左后顶点 D，直棱柱/正四棱锥优先沿底面垂线与高线建系。',
+        stageState: {
+          mathTitle: 'D-xyz 正交坐标系已建立',
+          mathHighlight: '原点 D · x=DA · y=DC · z=DD1',
+          mathPoints: ['A(2, 0, 0)', 'B(2, 2, 0)', 'C1(0, 2, 2)'],
+          mathStatus: '正交验证通过：三轴两两垂直',
+        },
+      },
+      {
+        title: '第 2 步：求解平面法向量并填写空间角结果',
+        actionText: '根据 n·AB = 0 与 n·AC = 0 赋特值求出非零法向量，再代入夹角公式填入精确根式或分数（如 sqrt(6)/3）。',
+        highlightControl: 'math_sv_angle',
+        tip: '注意区分线面角正弦 sinθ = |cos<u,n>| 与异面直线/二面角余弦，根式可用快捷符号栏一键输入 sqrt(...)。',
+        stageState: {
+          mathTitle: '法向量与空间角精确求解',
+          mathFormula: 'n = (1, -1, 1)  ⇒  sinθ = |u·n|/(|u||n|) = sqrt(6)/3',
+          mathPoints: ['方向向量 u = (0, 2, 2)', '法向量 n = (1, -1, 1)'],
+          mathStatus: '支持任意正交坐标系等效判分',
+        },
+      },
+    ],
+  },
+  // ================= MATH2: CONIC LAB =================
+  {
+    id: 'math2_conic_lab',
+    category: 'conic_lab',
+    label: '圆锥曲线标准方程、焦点落点与联立弦长探究',
+    summary: '先在平面直角坐标系标出焦点或顶点，确定 a/b/c 参数与离心率 e，再完成直线联立判别式与弦长计算。',
+    pitfall: '椭圆满足 a²=b²+c²（a 最大），双曲线满足 c²=a²+b²（c 最大），抛物线 y²=2px 焦点在 (p/2, 0)，切勿混淆符号！',
+    frames: [
+      {
+        title: '第 1 步：确定几何参数 a/b/c 与标准方程',
+        actionText: '选择曲线类型（椭圆/双曲线/抛物线/圆），填写 a, b, c 与离心率 e，并输入标准方程（如 x^2/4 + y^2/3 = 1）。',
+        highlightControl: 'math_conic_eq',
+        tip: '填写后右侧坐标系会实时绘制曲线轮廓与准线/渐近线，便于核对焦点与长短轴位置。',
+        stageState: {
+          mathTitle: '椭圆几何性质与标准方程',
+          mathFormula: 'x^2/4 + y^2/3 = 1   (a=2, b=sqrt(3), c=1)',
+          mathPoints: ['焦点 F1(-1,0), F2(1,0)', '离心率 e = c/a = 1/2'],
+          mathStatus: '曲线轨迹与焦点坐标实时联动',
+        },
+      },
+      {
+        title: '第 2 步：在坐标系标出焦点/交点并完成弦长验证',
+        actionText: '点击网格画布或手动输入添加关键坐标点，在联立栏填写直线斜率 k、判别式 Δ 与弦长 |AB|。',
+        highlightControl: 'math_conic_chord',
+        tip: '斜率为 k 的直线截圆锥曲线弦长公式为 |AB| = sqrt(1+k^2) * |x1 - x2|。',
+        stageState: {
+          mathTitle: '直线与圆锥曲线联立弦长',
+          mathFormula: 'k = 1, Δ = 48 > 0  ⇒  |AB| = 2*sqrt(6)/7',
+          mathPoints: ['F1(-1, 0)', 'F2(1, 0)', 'A(0, sqrt(3))'],
+          mathStatus: '韦达定理弦长核验完成',
+        },
+      },
+    ],
+  },
+  // ================= MATH2: CALCULUS LAB =================
+  {
+    id: 'math2_calculus_lab',
+    category: 'calculus_lab',
+    label: '导数切线方程、正负符号表与闭区间极最值',
+    summary: '利用导数几何意义拖动探针观察切线斜率变化，求解 f\'(x) 与驻点，填写单调区间符号表并定位极最值。',
+    pitfall: '含 ln x 的函数必须先保证定义域 x > 0；单调区间之间请用逗号分隔，切勿写成并集符号 ∪！',
+    frames: [
+      {
+        title: '第 1 步：求导表达式 f\'(x) 并标定切线方程',
+        actionText: '拖动函数图像下方的切点滑块观察切线动态斜率，填写 f\'(x) 导数式与切点处的切线方程（如 y = 3x - 2）。',
+        highlightControl: 'math_calc_deriv',
+        tip: '在点 (x0, f(x0)) 处的切线斜率 k = f\'(x0)，方程写为 y = kx + b 形式即可。',
+        stageState: {
+          mathTitle: '导数几何意义与切线方程',
+          mathFormula: 'f(x) = x^3 - 3x  ⇒  f\'(x) = 3x^2 - 3',
+          mathPoints: ['驻点: -1, 1', 'x=2 处切线: y = 9x - 10'],
+          mathStatus: '实时切线斜率 k 与驻点标注',
+        },
+      },
+      {
+        title: '第 2 步：填写各子区间导数正负符号表与最值',
+        actionText: '依次点选每个区间的 f\'(x) 正负（+/-）、函数升降趋势（↗/↘）及极值类型，再填写闭区间最大值与最小值。',
+        highlightControl: 'math_calc_table',
+        tip: '闭区间最值务必将区间内极值与左右端点 f(a)、f(b) 一并比较！',
+        stageState: {
+          mathTitle: '单调性与极值符号表',
+          mathSignRows: [
+            { interval: '(-∞, -1)', sign: '+', mono: '↗ 递增 · 极大值 2' },
+            { interval: '(-1, 1)', sign: '-', mono: '↘ 递减 · 极小值 -2' },
+            { interval: '(1, +∞)', sign: '+', mono: '↗ 递增' },
+          ],
+          mathStatus: '闭区间 [-2, 3] 最大值 18，最小值 -2',
+        },
+      },
+    ],
+  },
+  // ================= MATH2: SEQUENCE LAB =================
+  {
+    id: 'math2_sequence_lab',
+    category: 'sequence_lab',
+    label: '数列前4项试算、递推构造通项与裂项/错位求和',
+    summary: '先算出前 4 项验证一阶差与比值规律，再选择恰当的通项求法与求和方法，系统自动带入 n=1..4 实时验算。',
+    pitfall: '利用 S_n 与 a_n 关系或累加/累乘求通项后，必须检验 n=1 时公式是否成立！',
+    frames: [
+      {
+        title: '第 1 步：代入递推公式试算前 4 项 a1~a4',
+        actionText: '依次填入 a1、a2、a3、a4，观察下方系统自动计算的一阶差 (a_{n+1}-a_n) 与比值规律。',
+        highlightControl: 'math_seq_terms',
+        tip: '若一阶差成等比或相邻项存在线性关系 a_{n+1}=p·a_n+q，可优先选择“构造辅助等比”。',
+        stageState: {
+          mathTitle: '前 4 项规律与差比特征探测',
+          mathTerms: ['a1 = 2', 'a2 = 5', 'a3 = 11', 'a4 = 23'],
+          mathFormula: 'a_{n+1} = 2a_n + 1  ⇒  构造 a_{n+1} + 1 = 2(a_n + 1)',
+          mathStatus: '一阶差：3, 6, 12（公比为 2）',
+        },
+      },
+      {
+        title: '第 2 步：选定转化策略并推导通项 a_n 与前 n 项和 S_n',
+        actionText: '选择递推求通项方法与求和策略（如裂项相消/错位相减），输入以 n 为自变量的通项与求和表达式。',
+        highlightControl: 'math_seq_expr',
+        tip: '输入 3*2^(n-1) - 1 后，下方会自动对照你填的 a1~a4 与 S1~S3，一致即说明表达式无误！',
+        stageState: {
+          mathTitle: '通项与前 n 项和代入验算',
+          mathFormula: 'a_n = 3*2^(n-1) - 1   |   S_n = 3*2^n - n - 3',
+          mathTerms: ['n=1 ⇒ a1=2, S1=2 ✓', 'n=2 ⇒ a2=5, S2=7 ✓'],
+          mathStatus: '通项及前 n 项和核验通过',
+        },
+      },
+    ],
+  },
+  // ================= MATH2: PROB & STAT LAB =================
+  {
+    id: 'math2_prob_stat_lab',
+    category: 'prob_stat_lab',
+    label: '离散分布列期望方差、线性回归与 χ² 独立性检验',
+    summary: '在分布列模式核对 ∑P_i=1 并求 E(X)、D(X)；在统计模式求样本均值、最小二乘回归方程及 2×2 列联表 χ² 检验。',
+    pitfall: '分布列概率可用分数（如 3/10）保证精确；回归直线必过样本中心点 (x̄, ȳ)，务必先核对均值后再算 â = ȳ - b̂x̄！',
+    frames: [
+      {
+        title: '第 1 步：补全离散分布列并验证概率归一 ∑P_i=1',
+        actionText: '在分布列表填入各取值对应概率（支持分数 3/10），确认顶部归一化指示灯显示 ∑P_i = 1，再计算期望 E(X) 与方差 D(X)。',
+        highlightControl: 'math_prob_dist',
+        tip: '超几何分布注意不放回抽样组合数 C(M,k)C(N-M,n-k)/C(N,n)；二项分布直接用 E(X)=np。',
+        stageState: {
+          mathTitle: '离散型随机变量分布列实验',
+          mathPoints: ['X=0: P=3/10', 'X=1: P=6/10', 'X=2: P=1/10'],
+          mathFormula: 'E(X) = 4/5 = 0.8   |   D(X) = 9/25 = 0.36',
+          mathStatus: '归一化检测：∑P_i = 1.000 ✓',
+        },
+      },
+      {
+        title: '第 2 步：求解最小二乘回归方程或 2×2 列联表 χ² 检验',
+        actionText: '填写样本均值 x̄/ȳ 与斜率 b̂、截距 â 及回归方程 ŷ=b̂x+â（观察散点图实时拟合线），或输入 χ² 值并选择独立性结论。',
+        highlightControl: 'math_prob_reg',
+        tip: '若 χ² ≥ 6.635，则在犯错误概率不超过 0.01（99%把握）的前提下认为两分类变量有关联。',
+        stageState: {
+          mathTitle: '线性回归与 2×2 独立性检验',
+          mathFormula: 'x̄ = 3, ȳ = 7  ⇒  ŷ = 1.8x + 1.6  |  x=6 时 ŷ=12.4',
+          mathPoints: ['散点与拟合线自动叠加', 'χ² 与临界值比对判定关联性'],
+          mathStatus: '经验回归直线恒过样本中心点 (3, 7)',
+        },
+      },
+    ],
+  },
 ];
 
 interface Props {
@@ -1153,6 +1339,11 @@ const CATEGORY_META: Array<{
   { id: 'structure', subject: 'gt', label: '结构设计与受力测试', icon: Triangle },
   { id: 'control', subject: 'gt', label: '控制系统框图设计', icon: GitBranch },
   { id: 'craft', subject: 'gt', label: '金工/木工工艺流程', icon: Wrench },
+  { id: 'space_vector', subject: 'math2', label: '空间向量与立体几何建系', icon: Compass },
+  { id: 'conic_lab', subject: 'math2', label: '直线、圆与圆锥曲线探究', icon: Orbit },
+  { id: 'calculus_lab', subject: 'math2', label: '导数单调性与极值分析', icon: TrendingUp },
+  { id: 'sequence_lab', subject: 'math2', label: '数列递推与求和推演', icon: ListOrdered },
+  { id: 'prob_stat_lab', subject: 'math2', label: '概率分布与回归统计实验', icon: BarChart3 },
 ];
 
 export default function StepGuideShowcase({
@@ -1255,6 +1446,7 @@ export default function StepGuideShowcase({
                   { id: 'all', label: '全部学科' },
                   { id: 'it', label: '高中信息技术' },
                   { id: 'gt', label: '高中通用技术' },
+                  { id: 'math2', label: '高二数学' },
                 ] as const
               ).map((tab) => (
                 <button
@@ -1292,7 +1484,11 @@ export default function StepGuideShowcase({
                       <span>{cat.label}</span>
                     </span>
                     <span className="text-[10px] font-normal text-slate-500">
-                      {cat.subject === 'gt' ? '通用技术' : '信息技术'}
+                      {cat.subject === 'gt'
+                        ? '通用技术'
+                        : cat.subject === 'math2'
+                          ? '高二数学'
+                          : '信息技术'}
                     </span>
                   </div>
                   <div className="flex flex-col gap-1">
@@ -2488,6 +2684,94 @@ function MockSimulatorStage({
                     : '待为每道工序指派专用加工工具并勾选安全规范'}
                 </div>
               </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ================= MATH2 (高二数学·安徽同步) =================
+  if (
+    category === 'space_vector' ||
+    category === 'conic_lab' ||
+    category === 'calculus_lab' ||
+    category === 'sequence_lab' ||
+    category === 'prob_stat_lab'
+  ) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden text-xs">
+        <div
+          className={`bg-indigo-50/70 border-b border-indigo-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 ${
+            hc.startsWith('math_') ? 'ring-2 ring-inset ring-indigo-400' : ''
+          }`}
+        >
+          <span className="font-semibold text-indigo-950">
+            {st.mathTitle || '高二数学交互实验台'}
+          </span>
+          {st.mathStatus && (
+            <span className="px-2 py-0.5 rounded bg-white border border-indigo-200 text-[11px] font-medium text-indigo-800">
+              {st.mathStatus}
+            </span>
+          )}
+        </div>
+
+        <div className="p-3 space-y-2.5 bg-white">
+          {st.mathHighlight && (
+            <div className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 font-mono text-[11px] text-slate-800">
+              {st.mathHighlight}
+            </div>
+          )}
+
+          {st.mathFormula && (
+            <div className="px-3 py-2 rounded-lg bg-indigo-50/40 border border-indigo-200 font-mono text-xs font-semibold text-indigo-950 tabular-nums">
+              {st.mathFormula}
+            </div>
+          )}
+
+          {st.mathTerms && st.mathTerms.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {st.mathTerms.map((term) => (
+                <div
+                  key={term}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 font-mono text-[11px] text-slate-800 tabular-nums"
+                >
+                  {term}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {st.mathSignRows && st.mathSignRows.length > 0 && (
+            <div className="border border-slate-200 rounded-lg overflow-hidden">
+              <div className="grid grid-cols-3 bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 px-2.5 py-1">
+                <span>区间</span>
+                <span>f&apos;(x) 符号</span>
+                <span>单调性与极值</span>
+              </div>
+              {st.mathSignRows.map((row) => (
+                <div
+                  key={row.interval}
+                  className="grid grid-cols-3 px-2.5 py-1.5 border-b last:border-b-0 border-slate-100 text-[11px] tabular-nums"
+                >
+                  <span className="font-mono text-slate-800">{row.interval}</span>
+                  <span className="font-bold text-indigo-700">{row.sign}</span>
+                  <span className="text-slate-700">{row.mono}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {st.mathPoints && st.mathPoints.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {st.mathPoints.map((pt) => (
+                <div
+                  key={pt}
+                  className="px-2.5 py-1 rounded border border-slate-200 bg-slate-50 font-mono text-[11px] text-slate-700 tabular-nums"
+                >
+                  {pt}
+                </div>
+              ))}
             </div>
           )}
         </div>

@@ -54,6 +54,23 @@ const DEFAULT_SUBJECTS: PublicSubjectSummary[] = [
     sortOrder: 2,
     questionTypes: ['sketch3view', 'circuit', 'structure', 'control', 'craft'],
   },
+  {
+    id: 'math2',
+    name: '高二数学（安徽同步）',
+    shortName: '高二数学',
+    description:
+      '对标安徽省普通高中高二数学（人教 A 版选择性必修第一至三册），涵盖空间向量建系、圆锥曲线探究、导数极值表、数列递推求和与概率统计实验五大交互模块。',
+    isEnabled: false,
+    isDefault: false,
+    sortOrder: 3,
+    questionTypes: [
+      'space_vector',
+      'conic_lab',
+      'calculus_lab',
+      'sequence_lab',
+      'prob_stat_lab',
+    ],
+  },
 ];
 
 /** 取不到配置时按本地账号模式处理，本地模式下的界面不受影响 */
@@ -68,9 +85,9 @@ export const LOCAL_AUTH_CONFIG: AuthConfig = {
   registrationEnabled: true,
   memberManagement: true,
   subjects: DEFAULT_SUBJECTS,
-  enabledSubjects: DEFAULT_SUBJECTS,
+  enabledSubjects: DEFAULT_SUBJECTS.filter((s) => s.isEnabled),
   defaultSubjectId: 'it',
-  siteTitle: '高中会考实操练习与测评系统',
+  siteTitle: '高中多学科实操练习与测评系统',
   customSiteTitle: '',
 };
 

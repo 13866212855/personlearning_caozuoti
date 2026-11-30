@@ -519,6 +519,7 @@ export default function TeacherExamsTab({
           <option value="">全部学科</option>
           <option value="it">高中信息技术</option>
           <option value="gt">高中通用技术</option>
+          <option value="math2">高二数学</option>
         </select>
         <select
           value={statusFilter}
@@ -823,6 +824,13 @@ export default function TeacherExamsTab({
                               </option>
                             ))}
                           </optgroup>
+                          <optgroup label="高二数学">
+                            {SUBJECT_PACKS.math2.questionTypes.map((t) => (
+                              <option key={t} value={t}>
+                                {TYPE_LABELS[t]}
+                              </option>
+                            ))}
+                          </optgroup>
                         </select>
                         <select
                           value={autoDiff}
@@ -876,6 +884,13 @@ export default function TeacherExamsTab({
                           </optgroup>
                           <optgroup label="高中通用技术">
                             {SUBJECT_PACKS.gt.questionTypes.map((t) => (
+                              <option key={t} value={t}>
+                                {TYPE_LABELS[t]}
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="高二数学">
+                            {SUBJECT_PACKS.math2.questionTypes.map((t) => (
                               <option key={t} value={t}>
                                 {TYPE_LABELS[t]}
                               </option>
