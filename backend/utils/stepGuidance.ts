@@ -258,11 +258,11 @@ function buildGuidanceForCheckpoint(
         const range = String(p.range || 'A1:E1').toUpperCase();
         return {
           concreteSteps: [
-            `选中要合并的单元格区域 ${range}：可在表格上拖动，或直接在左上角选区输入框里输入「${range}」。`,
-            '点击上方工具栏中的「合并/取消」按钮，多个单元格即会合并为一格。',
+            `选中要合并的单元格区域 ${range}：可在表格上拖动，或直接在左上角名称框里输入「${range}」后按回车。`,
+            '点击上方工具栏中的「合并后居中」按钮，多个单元格即会合并为一格并居中（再次点击可取消合并）。',
           ],
           pitfallTip:
-            '只点一个单元格时“合并”不会生效！必须选中至少 2 个相邻单元格（选区框里带冒号，如 A1:E1）再点「合并/取消」。',
+            '只点一个单元格时“合并”不会生效！必须选中至少 2 个相邻单元格（名称框里带冒号，如 A1:E1）再点「合并后居中」。',
           demoTopic: 'excel_merge',
           demoLabel: 'Excel 合并单元格演示',
         };
@@ -474,20 +474,20 @@ function buildGuidanceForCheckpoint(
 
   if (qType === 'sketch3view') {
     const viewNameMap: Record<string, string> = {
-      front: '主视图（正前方）',
-      top: '俯视图（正上方）',
-      left: '左视图（正左方）',
+      front: '主视图（长 × 高）',
+      top: '俯视图（长 × 宽）',
+      left: '左视图（宽 × 高）',
     };
     const styleNameMap: Record<string, string> = {
-      solid: '粗实线（可见轮廓线）',
-      dashed: '虚线（不可见轮廓线）',
-      center: '点画线（对称中心轴）',
+      solid: '粗实线（可见轮廓）',
+      dashed: '虚线（不可见轮廓）',
+      center: '细点画线（对称轴线）',
     };
     switch (cp.ruleType) {
       case 'sketch_dimension_match':
         return {
           concreteSteps: [
-            `在右侧画板下方的「尺寸标注」栏找到对应视图（${viewNameMap[String(p.view || 'front')] || '目标视图'}）的标注输入框。`,
+            `在右侧画板右下方的「尺寸标注与已画图线清单」卡片中找到对应标注输入框（参考 ${viewNameMap[String(p.view || 'front')] || '目标视图'}）。`,
             `填入准确尺寸数值（如 ${String(p.expectedValue || '')}，单位默认 mm 可直接填数字）。`,
           ],
           pitfallTip:
@@ -498,25 +498,25 @@ function buildGuidanceForCheckpoint(
       case 'sketch_line_not_exists':
         return {
           concreteSteps: [
-            '点击画板上方工具栏的「橡皮/删除线段」模式，或直接点击多余的红色/用户自绘线段将其移除。',
-            `对照三视图投影关系，检查 ${viewNameMap[String(p.view || 'front')] || '视图'} 坐标 (${p.x1},${p.y1})-(${p.x2},${p.y2}) 是否多画了不存在的轮廓线。`,
+            '点击画板上方工具栏的「橡皮擦」按钮，再点击多余的蓝色自绘线段即可将其删除。',
+            `对照三视图投影关系，检查「${viewNameMap[String(p.view || 'front')] || '目标视图'}」坐标 (${p.x1},${p.y1})-(${p.x2},${p.y2}) 是否多画了不存在的轮廓线。`,
           ],
-          pitfallTip: '只有实体棱线、孔槽边界或轴线才需要绘制，多余辅助线请用橡皮擦除。',
+          pitfallTip: '只有实体棱线、孔槽边界或轴线才需要绘制，多余辅助线请用「橡皮擦」或右下角删除按钮清除。',
           demoTopic: 'sketch_hidden_line',
           demoLabel: '三视图虚实线规范演示',
         };
       default: {
         const viewStr = viewNameMap[String(p.view || 'front')] || '目标视图';
-        const styleStr = styleNameMap[String(p.style || 'solid')] || '粗实线';
+        const styleStr = styleNameMap[String(p.style || 'solid')] || '粗实线（可见轮廓）';
         return {
           concreteSteps: [
-            `先在上方工具栏选择线型为「${styleStr}」。`,
-            `在「${viewStr}」网格中，依次点击起点网格点 (${p.x1 ?? '?'},${p.y1 ?? '?'}) 和终点网格点 (${p.x2 ?? '?'},${p.y2 ?? '?'}) 连成直线。`,
-            '对照“长对正、高平齐、宽相等”投影虚线参考线，核对起止网格坐标是否对齐其他两个视图。',
+            `确认顶部工具栏激活「画线工具」，并选中线型「${styleStr}」。`,
+            `在「${viewStr}」网格中，依次点击起点网格坐标 (${p.x1 ?? '?'},${p.y1 ?? '?'}) 和终点网格坐标 (${p.x2 ?? '?'},${p.y2 ?? '?'}) 连成直线。`,
+            '对照“长对正、高平齐、宽相等”投影对齐参考线，核对起止坐标是否与其他视图对齐。',
           ],
           pitfallTip:
             p.style === 'dashed'
-              ? '被遮挡看不见的内部孔洞或凹槽轮廓线，必须切换成「虚线」再绘制，不能画成粗实线！'
+              ? '被遮挡看不见的内部孔洞或凹槽轮廓线，必须切换成「虚线（不可见轮廓）」再绘制，不能画成粗实线！'
               : '画错线段时点击工具栏「撤销」或切换「橡皮擦」点击该线段即可重新绘制。',
           demoTopic: p.style === 'dashed' ? 'sketch_hidden_line' : 'sketch_3view',
           demoLabel:

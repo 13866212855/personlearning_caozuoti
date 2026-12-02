@@ -517,8 +517,8 @@ function buildExcelTemplate(params: TemplateGenParams): {
   const bundles: StepBundle[] = [
     {
       instruction:
-        '选中区域 A1:E1，点击「合并/取消」合并标题行，并设置加粗、居中对齐与浅蓝填充色（#E0F2FE）。',
-      hint: '先在左上角名称框输入 A1:E1 并回车选中，再依次点「合并/取消」「B」「居中」和填充色。',
+        '选中区域 A1:E1，点击「合并后居中」合并标题行，并设置加粗、居中对齐与浅蓝填充色（#E0F2FE）。',
+      hint: '先在左上角名称框输入 A1:E1 并回车选中，再依次点「合并后居中」「B」「居中」和填充色。',
       weight: 20,
       checkpoints: [
         {

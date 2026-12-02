@@ -6,11 +6,13 @@ import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, BookOpen, Loader2 } from 'lucide-react';
 import StepGuideShowcase from '@/components/guide/StepGuideShowcase';
 import { useAuthConfig } from '@/hooks/useAuthConfig';
+import type { QuestionType } from '@/lib/types';
 
 function GuidePageContent() {
   const authConfig = useAuthConfig();
   const searchParams = useSearchParams();
   const topic = searchParams.get('topic') || undefined;
+  const questionType = (searchParams.get('type') as QuestionType | null) || undefined;
   const stepStr = searchParams.get('step');
   const stepNumber = stepStr ? Number(stepStr) : undefined;
   const questionTitle = searchParams.get('title') || undefined;
@@ -45,6 +47,7 @@ function GuidePageContent() {
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
         <StepGuideShowcase
           topicId={topic}
+          questionType={questionType}
           stepNumber={Number.isFinite(stepNumber) ? stepNumber : undefined}
           questionTitle={questionTitle}
           stepInstruction={stepInstruction}

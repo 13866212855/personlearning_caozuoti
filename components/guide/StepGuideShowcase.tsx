@@ -58,6 +58,8 @@ interface DemoFrame {
     showChart?: boolean;
     sortedDesc?: boolean;
     filtered?: boolean;
+    excelAutoSum?: boolean;
+    excelFillHandle?: boolean;
     // Web
     activeFile?: string;
     filesList?: string[];
@@ -87,23 +89,39 @@ interface DemoFrame {
     sketchShowHidden?: boolean;
     sketchCenterLine?: boolean;
     sketchDimText?: string;
+    sketchTargetView?: 'front' | 'left' | 'top' | 'dim';
+    sketchTargetStyle?: 'solid' | 'dashed' | 'center' | 'erase';
+    sketchTargetCoords?: { x1: number; y1: number; x2: number; y2: number };
+    sketchStageAction?: 'select_tool' | 'draw_line' | 'erase_line' | 'fill_dim';
+    sketchTargetDimLabel?: string;
     // GT - Circuit
     circuitWired?: boolean;
     circuitPowered?: boolean;
     circuitLedOn?: boolean;
     circuitEnvText?: string;
+    circuitFocusMode?: 'wire' | 'power' | 'env' | 'param';
+    circuitTargetPins?: [string, string];
+    circuitStepAction?: 'click_pin_1' | 'click_pin_2' | 'toggle_power' | 'adjust_env' | 'set_param';
     // GT - Structure
     structHasBrace?: boolean;
     structJoint?: 'rigid' | 'hinged';
     structStable?: boolean;
+    structFocusMode?: 'material_brace' | 'joint_width' | 'load_test';
+    structTargetNodes?: [string, string];
+    structMaterialLabel?: string;
     // GT - Control
     controlClosed?: boolean;
     controlFeedback?: boolean;
     controlSlotsReady?: boolean;
+    controlFocusMode?: 'mode' | 'feedback' | 'slot';
+    controlTargetSlot?: string;
     // GT - Craft
     craftSteps?: string[];
     craftToolsReady?: boolean;
     craftCaliperText?: string;
+    craftFocusMode?: 'order' | 'tool' | 'safety' | 'caliper';
+    craftTargetStep?: string;
+    craftTargetTool?: string;
     // Math2 (高二数学·安徽同步)
     mathTitle?: string;
     mathHighlight?: string;
@@ -389,22 +407,22 @@ export const GUIDE_TOPICS: GuideTopicConfig[] = [
   {
     id: 'excel_merge',
     category: 'excel',
-    label: 'Excel 合并单元格',
-    summary: '选中至少 2 个连续单元格（如 A1:D1），再点击「合并/取消」按钮。',
-    pitfall: '只点中 A1 一个单元格时点击「合并」是没有效果的！必须先框选多个格子（选区框带冒号）。',
+    label: 'Excel 合并后居中单元格',
+    summary: '选中至少 2 个连续单元格（如 A1:D1），再点击「合并后居中」按钮。',
+    pitfall: '只点中 A1 一个单元格时点击「合并后居中」是没有效果的！必须先框选多个格子（名称框带冒号）。',
     frames: [
       {
         title: '第 1 步：选中需要合并的连续区域',
-        actionText: '在表格中从 A1 拖动到 D1，或直接点击左上角选区框输入「A1:D1」。',
+        actionText: '在表格中从 A1 拖动到 D1，或直接点击左上角名称框输入「A1:D1」按回车。',
         highlightControl: 'range_box',
-        tip: '确认选区框显示的是 A1:D1 而不是单个 A1。',
+        tip: '确认名称框显示的是 A1:D1 而不是单个 A1。',
         stageState: { rangeBox: 'A1:D1', mergedTitle: false },
       },
       {
-        title: '第 2 步：点击「合并/取消」按钮',
-        actionText: '保持 A1:D1 选中状态，点击工具栏上的「合并/取消」按钮，标题行即合并为一体。',
+        title: '第 2 步：点击「合并后居中」按钮',
+        actionText: '保持 A1:D1 选中状态，点击工具栏上的「合并后居中」按钮，标题行即合并为一体并自动居中。',
         highlightControl: 'btn_merge',
-        tip: '合并后通常还需搭配「居中」对齐让标题更好看。',
+        tip: '再次点击「合并后居中」即可取消合并。',
         stageState: { rangeBox: 'A1:D1', mergedTitle: true },
       },
     ],
@@ -1315,9 +1333,12 @@ export const GUIDE_TOPICS: GuideTopicConfig[] = [
 
 interface Props {
   topicId?: string;
+  questionType?: QuestionType;
   stepNumber?: number;
   questionTitle?: string;
   stepInstruction?: string;
+  concreteSteps?: string[];
+  pitfallTip?: string;
   allowTopicSwitch?: boolean;
   onSelectTopic?: (topicId: string) => void;
 }
@@ -1346,39 +1367,820 @@ const CATEGORY_META: Array<{
   { id: 'prob_stat_lab', subject: 'math2', label: '概率分布与回归统计实验', icon: BarChart3 },
 ];
 
+const SKETCH_VIEW_CN: Record<'front' | 'top' | 'left', string> = {
+  front: '主视图（长 × 高）',
+  top: '俯视图（长 × 宽）',
+  left: '左视图（宽 × 高）',
+};
+
+const SKETCH_STYLE_CN: Record<'solid' | 'dashed' | 'center' | 'erase', string> = {
+  solid: '粗实线（可见轮廓）',
+  dashed: '虚线（不可见轮廓）',
+  center: '细点画线（对称轴线）',
+  erase: '橡皮擦',
+};
+
+function buildFocusedStepTopic(
+  baseTopic: GuideTopicConfig,
+  opts: {
+    questionType?: QuestionType;
+    stepNumber?: number;
+    stepInstruction: string;
+    concreteSteps?: string[];
+    pitfallTip?: string;
+  }
+): GuideTopicConfig {
+  const stepNo = opts.stepNumber || 1;
+  const instr = opts.stepInstruction.trim();
+  const joined = `${instr}\n${(opts.concreteSteps || []).join('\n')}`;
+  const cat = opts.questionType || baseTopic.category;
+  const pitfall = opts.pitfallTip || baseTopic.pitfall;
+  const cleanStepHints = (opts.concreteSteps || [])
+    .map((s) => s.replace(/^题目专属提示：/, '').trim())
+    .filter(Boolean);
+
+  // ===== 1. GT: SKETCH 3-VIEW =====
+  if (cat === 'sketch3view') {
+    const isDimStep =
+      /尺寸标注|填写.*总长|填写.*总高|填写.*总宽|填入.*尺寸|总长\s*L|总宽|总高/.test(instr) &&
+      !/\([0-9]+,[0-9]+\)-\([0-9]+,[0-9]+\)/.test(joined);
+    const isEraseStep = /橡皮|删除多余|擦除|不要画|多余.*线/.test(joined);
+
+    const view: 'front' | 'left' | 'top' = /俯视图/.test(joined)
+      ? 'top'
+      : /左视图/.test(joined)
+        ? 'left'
+        : 'front';
+
+    const style: 'solid' | 'dashed' | 'center' | 'erase' = isEraseStep
+      ? 'erase'
+      : /虚线/.test(joined)
+        ? 'dashed'
+        : /点画线|中心线|对称轴/.test(joined)
+          ? 'center'
+          : 'solid';
+
+    const coordPairMatch = joined.match(
+      /\((\d+)\s*,\s*(\d+)\)\s*[-—~至到]+\s*\((\d+)\s*,\s*(\d+)\)/
+    );
+    const twoPointsMatch = joined.match(
+      /起点[^(]*\((\d+)\s*,\s*(\d+)\)[^()]*终点[^(]*\((\d+)\s*,\s*(\d+)\)/
+    );
+    const anyPoints = [...joined.matchAll(/\((\d+)\s*,\s*(\d+)\)/g)];
+
+    let coords = { x1: 2, y1: 1, x2: 2, y2: 5 };
+    if (coordPairMatch) {
+      coords = {
+        x1: Number(coordPairMatch[1]),
+        y1: Number(coordPairMatch[2]),
+        x2: Number(coordPairMatch[3]),
+        y2: Number(coordPairMatch[4]),
+      };
+    } else if (twoPointsMatch) {
+      coords = {
+        x1: Number(twoPointsMatch[1]),
+        y1: Number(twoPointsMatch[2]),
+        x2: Number(twoPointsMatch[3]),
+        y2: Number(twoPointsMatch[4]),
+      };
+    } else if (anyPoints.length >= 2) {
+      coords = {
+        x1: Number(anyPoints[0][1]),
+        y1: Number(anyPoints[0][2]),
+        x2: Number(anyPoints[1][1]),
+        y2: Number(anyPoints[1][2]),
+      };
+    }
+
+    const viewTitle = SKETCH_VIEW_CN[view];
+    const styleTitle = SKETCH_STYLE_CN[style];
+
+    if (isDimStep) {
+      const dimLabelMatch = instr.match(/(总长[^，。,]*|总高[^，。,]*|总宽[^，。,]*|[^\s，。,]*\([mM]{2}\))/);
+      const dimLabel = dimLabelMatch ? dimLabelMatch[1] : '总长 L (mm)';
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：填写三视图尺寸标注`,
+        summary: '本演示只针对当前步骤：先在对应视图确认尺寸跨度，再在右下角输入纯数值。',
+        pitfall,
+        frames: [
+          {
+            title: '动作 1：在对应视图中核对尺寸跨度',
+            actionText:
+              cleanStepHints[0] ||
+              `先看清「${viewTitle}」的标注要求，对照题目给出的几何长度数值。`,
+            highlightControl: 'gt_sketch_canvas',
+            tip: '主视图反映长和高，俯视图反映长和宽，左视图反映高和宽。',
+            stageState: {
+              sketchTargetView: view,
+              sketchStageAction: 'select_tool',
+              sketchTargetDimLabel: dimLabel,
+            },
+          },
+          {
+            title: '动作 2：在右下角「尺寸标注与已画图线清单」输入纯数值',
+            actionText:
+              cleanStepHints[1] ||
+              `找到右下角「${dimLabel}」输入框，直接填写数字（默认单位 mm，不要多打字母）。`,
+            highlightControl: 'gt_sketch_dim',
+            tip: '填写完数字即自动保存，点击左侧「完成并检查」即可验证。',
+            stageState: {
+              sketchTargetView: 'dim',
+              sketchStageAction: 'fill_dim',
+              sketchTargetDimLabel: dimLabel,
+            },
+          },
+        ],
+      };
+    }
+
+    if (isEraseStep) {
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：删除「${viewTitle}」多余线段`,
+        summary: `本演示只针对当前步骤：切换工具栏「橡皮擦」，点击删除 (${coords.x1},${coords.y1})-(${coords.x2},${coords.y2})。`,
+        pitfall,
+        frames: [
+          {
+            title: '动作 1：在顶部工具栏点击「橡皮擦」按钮',
+            actionText: '点击工具栏第二个「橡皮擦」按钮（变为高亮选中状态）。',
+            highlightControl: 'gt_sketch_style',
+            tip: '也可以在右下角「已画图线清单」点击对应线段右侧的删除按钮。',
+            stageState: {
+              sketchTargetView: view,
+              sketchTargetStyle: 'erase',
+              sketchTargetCoords: coords,
+              sketchStageAction: 'select_tool',
+            },
+          },
+          {
+            title: `动作 2：在「${viewTitle}」点击多余蓝线移除`,
+            actionText: `在「${viewTitle}」网格找到 (${coords.x1},${coords.y1})-(${coords.x2},${coords.y2}) 线段并点击擦除。`,
+            highlightControl: 'gt_sketch_canvas',
+            tip: '灰色的题目已知原图线不会被误删，只能删除您自己后画的蓝线。',
+            stageState: {
+              sketchTargetView: view,
+              sketchTargetStyle: 'erase',
+              sketchTargetCoords: coords,
+              sketchStageAction: 'erase_line',
+            },
+          },
+        ],
+      };
+    }
+
+    return {
+      ...baseTopic,
+      id: `${baseTopic.id}_step_${stepNo}`,
+      label: `第 ${stepNo} 步专场演示：在「${viewTitle}」补画${styleTitle.replace(/（.*）/, '')}`,
+      summary: `只针对本步操作：选线型「${styleTitle}」→ 在「${viewTitle}」点起点 (${coords.x1},${coords.y1}) → 点终点 (${coords.x2},${coords.y2})。`,
+      pitfall,
+      frames: [
+        {
+          title: `动作 1：在上方工具栏选中「${styleTitle}」`,
+          actionText: `保持「画线工具」开启，点击顶部按钮选中「${styleTitle}」。`,
+          highlightControl: 'gt_sketch_style',
+          tip: cleanStepHints[2] || '画线前务必先确认顶部线型高亮按钮是否为题目要求的实线/虚线。',
+          stageState: {
+            sketchTargetView: view,
+            sketchTargetStyle: style,
+            sketchTargetCoords: coords,
+            sketchStageAction: 'select_tool',
+            sketchShowHidden: style === 'dashed',
+            sketchCenterLine: style === 'center',
+          },
+        },
+        {
+          title: `动作 2：在「${viewTitle}」依次点击 (${coords.x1},${coords.y1}) 和 (${coords.x2},${coords.y2})`,
+          actionText: `找到「${viewTitle}」网格，先点网格交叉点 (${coords.x1},${coords.y1}) 作为起点，再点 (${coords.x2},${coords.y2}) 完成连线。`,
+          highlightControl: 'gt_sketch_canvas',
+          tip: '如果画歪了，点左上角「撤销」或切换「橡皮擦」即可重画。',
+          stageState: {
+            sketchTargetView: view,
+            sketchTargetStyle: style,
+            sketchTargetCoords: coords,
+            sketchStageAction: 'draw_line',
+            sketchShowHidden: style === 'dashed',
+            sketchCenterLine: style === 'center',
+          },
+        },
+      ],
+    };
+  }
+
+  // ===== 2. GT: CIRCUIT =====
+  if (cat === 'circuit') {
+    const pinMatches = [...joined.matchAll(/([a-zA-Z][a-zA-Z0-9_]*\.[a-zA-Z0-9_]+)/g)].map(
+      (m) => m[1]
+    );
+    const isPowerStep = /总开关|闭合.*开关|通电|测试/.test(instr) && pinMatches.length < 2;
+    const isEnvStep = /光照|温度|环境|滑块|模拟/.test(instr) && pinMatches.length < 2;
+    const isParamStep = /阈值|参数|电阻|开关.*闭合|开关.*断开/.test(instr) && pinMatches.length < 2;
+
+    if (pinMatches.length >= 2) {
+      const p1 = pinMatches[0];
+      const p2 = pinMatches[1];
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：连接导线 ${p1} → ${p2}`,
+        summary: `只针对本步连线：先点击起点引脚「${p1}」，再点击终点引脚「${p2}」即可拉出导线。`,
+        pitfall,
+        frames: [
+          {
+            title: `动作 1：在电路板上点击起点引脚「${p1}」`,
+            actionText: `在右侧电路图找到器件旁的圆点引脚「${p1}」并单击（变为高亮待连接状态）。`,
+            highlightControl: 'gt_circuit_board',
+            tip: '必须点中元件外侧的圆点引脚，不能只点元件方块中间。',
+            stageState: {
+              circuitFocusMode: 'wire',
+              circuitTargetPins: [p1, p2],
+              circuitStepAction: 'click_pin_1',
+              circuitWired: false,
+            },
+          },
+          {
+            title: `动作 2：再点击终点引脚「${p2}」完成连线`,
+            actionText: `接着单击目标引脚「${p2}」，系统自动生成一条蓝色导线将两引脚连在一起。`,
+            highlightControl: 'gt_circuit_board',
+            tip: '若连错导线，可在右侧导线列表点击删除图标重连。',
+            stageState: {
+              circuitFocusMode: 'wire',
+              circuitTargetPins: [p1, p2],
+              circuitStepAction: 'click_pin_2',
+              circuitWired: true,
+            },
+          },
+        ],
+      };
+    }
+
+    if (isPowerStep) {
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：开启电源总开关测试回路`,
+        summary: '只针对本步操作：点击实验台左上角「电源总开关」通电，观察负载状态。',
+        pitfall,
+        frames: [
+          {
+            title: '动作 1：点击顶部「电源总开关」按钮通电',
+            actionText: cleanStepHints[0] || '在试验台顶部工具栏点击「电源总开关：已断开」切换为已通电。',
+            highlightControl: 'gt_circuit_power',
+            tip: '通电后按钮会变成青绿色「电源总开关：已通电」。',
+            stageState: {
+              circuitFocusMode: 'power',
+              circuitStepAction: 'toggle_power',
+              circuitWired: true,
+              circuitPowered: false,
+              circuitLedOn: false,
+            },
+          },
+          {
+            title: '动作 2：核对电路工作状态提示与负载输出',
+            actionText: cleanStepHints[2] || '观察下方状态栏和 LED/蜂鸣器图标，确认负载按控制逻辑正常动作。',
+            highlightControl: 'gt_circuit_board',
+            tip: '如未导通，检查回路是否完整连回 GND 接地端。',
+            stageState: {
+              circuitFocusMode: 'power',
+              circuitStepAction: 'toggle_power',
+              circuitWired: true,
+              circuitPowered: true,
+              circuitLedOn: true,
+            },
+          },
+        ],
+      };
+    }
+
+    if (isEnvStep || isParamStep) {
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：${isParamStep ? '调节元件参数/开关' : '调节环境测试滑块'}`,
+        summary: '只针对本步操作：按题目要求调整右侧参数数值或环境滑块。',
+        pitfall,
+        frames: [
+          {
+            title: isParamStep ? '动作 1：在元件参数调节区找到目标器件' : '动作 1：在左侧找到环境仿真滑块',
+            actionText: cleanStepHints[0] || instr,
+            highlightControl: 'gt_circuit_env',
+            tip: '请仔细核对题目给出的阈值数值或光照/温度测试值。',
+            stageState: {
+              circuitFocusMode: isParamStep ? 'param' : 'env',
+              circuitStepAction: isParamStep ? 'set_param' : 'adjust_env',
+              circuitWired: true,
+              circuitPowered: true,
+              circuitLedOn: false,
+              circuitEnvText: instr.slice(0, 28),
+            },
+          },
+          {
+            title: '动作 2：设置目标数值并观察执行器响应',
+            actionText: cleanStepHints[1] || '拖动滑块或填入数值后，确认输出负载达到题目要求的触发状态。',
+            highlightControl: 'gt_circuit_board',
+            tip: '调整后若总电源未打开，记得点顶部「电源总开关」通电。',
+            stageState: {
+              circuitFocusMode: isParamStep ? 'param' : 'env',
+              circuitStepAction: isParamStep ? 'set_param' : 'adjust_env',
+              circuitWired: true,
+              circuitPowered: true,
+              circuitLedOn: true,
+              circuitEnvText: '参数已按题设调整并生效',
+            },
+          },
+        ],
+      };
+    }
+  }
+
+  // ===== 3. GT: STRUCTURE =====
+  if (cat === 'structure') {
+    const isJointOrWidth = /连接方式|刚连接|铰连接|支撑.*宽|底座/.test(instr);
+    const isLoadTest = /测试载荷|施加.*载荷|安全系数/.test(instr);
+    const nodePair = joined.match(/([A-H])\s*[与和、,，\-—]+\s*([A-H])/);
+    const targetNodes: [string, string] = nodePair ? [nodePair[1], nodePair[2]] : ['A', 'C'];
+    const matLabel = /钢材/.test(joined) ? '钢材' : /铝合金/.test(joined) ? '铝合金' : /木材/.test(joined) ? '木材' : '钢材';
+
+    if (isJointOrWidth) {
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：调整连接方式与底座支撑宽度`,
+        summary: '只针对本步操作：在右侧「连接方式、支承面与强度指标」面板设置连接与宽度。',
+        pitfall,
+        frames: [
+          {
+            title: '动作 1：选择「节点连接方式」（刚连接 / 铰连接）',
+            actionText: cleanStepHints[0] || '在右侧面板点击对应的连接方式按钮（例如「刚连接（固定）」）。',
+            highlightControl: 'gt_struct_controls',
+            tip: '刚连接能限制节点相对转动，比铰连接刚度更高。',
+            stageState: {
+              structFocusMode: 'joint_width',
+              structHasBrace: true,
+              structJoint: /铰连接/.test(instr) ? 'hinged' : 'rigid',
+              structStable: false,
+            },
+          },
+          {
+            title: '动作 2：拖动「底座支撑宽度」滑块至达标范围',
+            actionText: cleanStepHints[1] || '向右拖动「底座支撑宽度」滑块，使支撑面宽度满足题目最小值要求。',
+            highlightControl: 'gt_struct_controls',
+            tip: '增大底座支撑面宽度可以直接提高结构抗倾倒稳定性。',
+            stageState: {
+              structFocusMode: 'joint_width',
+              structHasBrace: true,
+              structJoint: /铰连接/.test(instr) ? 'hinged' : 'rigid',
+              structStable: true,
+            },
+          },
+        ],
+      };
+    }
+
+    if (isLoadTest) {
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：施加测试载荷验证安全系数`,
+        summary: '只针对本步操作：点击右上角「施加测试载荷」，核对安全系数是否 ≥ 1.0。',
+        pitfall,
+        frames: [
+          {
+            title: '动作 1：点击顶部右上角「施加测试载荷」按钮',
+            actionText: '点击工具栏蓝色「施加测试载荷」按钮，开始受力测试。',
+            highlightControl: 'gt_struct_controls',
+            tip: '如果安全系数低于 1.0，需加装斜撑或换用更高强度的钢材。',
+            stageState: {
+              structFocusMode: 'load_test',
+              structHasBrace: true,
+              structJoint: 'rigid',
+              structStable: false,
+            },
+          },
+          {
+            title: '动作 2：确认安全系数 ≥ 1.0 且状态提示通过',
+            actionText: '查看右侧「安全系数」读数变绿且状态条显示结构稳定。',
+            highlightControl: 'gt_struct_canvas',
+            tip: '形成封闭三角形网格是桁架抗压不失稳的关键。',
+            stageState: {
+              structFocusMode: 'load_test',
+              structHasBrace: true,
+              structJoint: 'rigid',
+              structStable: true,
+            },
+          },
+        ],
+      };
+    }
+
+    return {
+      ...baseTopic,
+      id: `${baseTopic.id}_step_${stepNo}`,
+      label: `第 ${stepNo} 步专场演示：选用${matLabel}并在节点 ${targetNodes[0]}—${targetNodes[1]} 加装杆件`,
+      summary: `只针对本步操作：顶部选「${matLabel}」→ 依次点击节点 ${targetNodes[0]} 与节点 ${targetNodes[1]} 连出斜撑。`,
+      pitfall,
+      frames: [
+        {
+          title: `动作 1：顶部工具栏选择材料「${matLabel}」`,
+          actionText: `在顶部材料栏点击「${matLabel}」按钮，再在结构图上点击节点 ${targetNodes[0]}。`,
+          highlightControl: 'gt_struct_canvas',
+          tip: '点击第一个节点后，该节点会变成蓝色高亮提示等待选择终点。',
+          stageState: {
+            structFocusMode: 'material_brace',
+            structTargetNodes: targetNodes,
+            structMaterialLabel: matLabel,
+            structHasBrace: false,
+            structStable: false,
+          },
+        },
+        {
+          title: `动作 2：点击节点 ${targetNodes[1]} 连出斜撑组成三角形`,
+          actionText: `再点击节点 ${targetNodes[1]}，即可加装 ${targetNodes[0]}—${targetNodes[1]} 杆件构成稳定三角形。`,
+          highlightControl: 'gt_struct_canvas',
+          tip: '加错杆件可点击杆件或右侧列表的删除图标移除。',
+          stageState: {
+            structFocusMode: 'material_brace',
+            structTargetNodes: targetNodes,
+            structMaterialLabel: matLabel,
+            structHasBrace: true,
+            structStable: true,
+          },
+        },
+      ],
+    };
+  }
+
+  // ===== 4. GT: CONTROL =====
+  if (cat === 'control') {
+    const isModeStep = /开环|闭环|控制类型|判断/.test(instr) && !/方框|下拉|槽位|选择.*为/.test(instr);
+    const isFeedbackStep = /反馈通道|反馈连线|勾选.*反馈/.test(instr);
+    const slotMatch = instr.match(/(给定量|比较器|控制器|执行器|被控对象|检测装置|被控量)/);
+    const targetSlot = slotMatch ? slotMatch[1] : '控制器';
+    const isClosed = /闭环/.test(instr) || !/开环/.test(instr);
+
+    if (isModeStep || isFeedbackStep) {
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：${isFeedbackStep ? '连接检测反馈通道' : `切换为「${isClosed ? '闭环' : '开环'}控制系统」`}`,
+        summary: '只针对本步操作：在顶部控制栏切换控制类型或勾选反馈通道。',
+        pitfall,
+        frames: [
+          {
+            title: `动作 1：在顶部点击「${isClosed ? '闭环控制系统（带反馈）' : '开环控制系统'}」`,
+            actionText: cleanStepHints[0] || `点击上方按钮选择「${isClosed ? '闭环控制系统（带反馈）' : '开环控制系统'}」。`,
+            highlightControl: 'gt_control_mode',
+            tip: '闭环控制系统才会展开「比较器」和「检测装置」槽位。',
+            stageState: {
+              controlFocusMode: isFeedbackStep ? 'feedback' : 'mode',
+              controlClosed: isClosed,
+              controlFeedback: false,
+              controlSlotsReady: false,
+            },
+          },
+          {
+            title: isClosed ? '动作 2：勾选「连接检测反馈通道」' : '动作 2：核对开环控制无反馈结构',
+            actionText: isClosed
+              ? '勾选右侧「连接检测反馈通道（输出端 → 比较器）」，确认下方出现反馈回线。'
+              : '确认当前为开环控制（单向前向通道，无反馈回路）。',
+            highlightControl: 'gt_control_mode',
+            tip: '输出量需要被检测并反过来参与纠偏调整时，必须勾选反馈通道。',
+            stageState: {
+              controlFocusMode: isFeedbackStep ? 'feedback' : 'mode',
+              controlClosed: isClosed,
+              controlFeedback: isClosed,
+              controlSlotsReady: false,
+            },
+          },
+        ],
+      };
+    }
+
+    return {
+      ...baseTopic,
+      id: `${baseTopic.id}_step_${stepNo}`,
+      label: `第 ${stepNo} 步专场演示：配置「${targetSlot}」方框组件`,
+      summary: `只针对本步操作：在框图中找到「${targetSlot}」下拉框，选定题目对应的设备或信号。`,
+      pitfall,
+      frames: [
+        {
+          title: `动作 1：在控制框图中定位「${targetSlot}」方框`,
+          actionText: `在中央方框图中找到标题为「${targetSlot}」的白色方框。`,
+          highlightControl: 'gt_control_slots',
+          tip: cleanStepHints[1] || '注意理清从左到右信号流向：给定量 → 比较器 → 控制器 → 执行器 → 被控对象 → 被控量。',
+          stageState: {
+            controlFocusMode: 'slot',
+            controlTargetSlot: targetSlot,
+            controlClosed: targetSlot === '比较器' || targetSlot === '检测装置' ? true : isClosed,
+            controlFeedback: targetSlot === '比较器' || targetSlot === '检测装置',
+            controlSlotsReady: false,
+          },
+        },
+        {
+          title: `动作 2：点击「${targetSlot}」下拉菜单选定对应项`,
+          actionText: cleanStepHints[0] || `打开「${targetSlot}」下拉列表，选择符合题干描述的硬件或物理量。`,
+          highlightControl: 'gt_control_slots',
+          tip: '决策控制板/MCU 是「控制器」；真正做功动作的电机/阀门/加热棒是「执行器」。',
+          stageState: {
+            controlFocusMode: 'slot',
+            controlTargetSlot: targetSlot,
+            controlClosed: targetSlot === '比较器' || targetSlot === '检测装置' ? true : isClosed,
+            controlFeedback: targetSlot === '比较器' || targetSlot === '检测装置',
+            controlSlotsReady: true,
+          },
+        },
+      ],
+    };
+  }
+
+  // ===== 5. GT: CRAFT =====
+  if (cat === 'craft') {
+    const isCaliper = /游标卡尺|读数|测量值/.test(joined);
+    const isSafety = /安全|规范|护目镜|手套/.test(instr);
+    const isTool = /工具|量具|选配/.test(instr) && !/排序|顺序/.test(instr);
+
+    if (isCaliper) {
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：游标卡尺读数与填数`,
+        summary: '只针对本步操作：读主尺整数毫米数 + 游标对齐格数 × 精度，再填入读数框。',
+        pitfall,
+        frames: [
+          {
+            title: '动作 1：读取游标零刻度线左侧的主尺整数（mm）',
+            actionText: cleanStepHints[0] || '先看清游标零刻线左边最近一条主尺毫米刻度读数。',
+            highlightControl: 'gt_craft_caliper',
+            tip: '不要误把游标尺的最左边缘当成零刻度线！',
+            stageState: {
+              craftFocusMode: 'caliper',
+              craftCaliperText: '步骤① 主尺读数 24 mm',
+            },
+          },
+          {
+            title: '动作 2：对齐游标格数乘精度并填入总读数',
+            actionText: cleanStepHints[2] || '数出对齐的那一条游标格数 × 分度值后与主尺相加，填入「测量读数 (mm)」。',
+            highlightControl: 'gt_craft_caliper',
+            tip: '例如 24 mm + 18 × 0.02 mm = 24.36 mm（按要求保留两位小数）。',
+            stageState: {
+              craftFocusMode: 'caliper',
+              craftCaliperText: '主尺 24 mm + 18 × 0.02 = 24.36 mm',
+            },
+          },
+        ],
+      };
+    }
+
+    if (isSafety) {
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：勾选加工安全操作规范`,
+        summary: '只针对本步操作：滚动到最下方「加工安全操作规范」区，勾选正确条款并排除违规项。',
+        pitfall,
+        frames: [
+          {
+            title: '动作 1：定位到底部「加工安全操作规范」多选区',
+            actionText: cleanStepHints[0] || '查看下方安全守则列表，识别正确安全操作与危险违规选项。',
+            highlightControl: 'gt_craft_tools',
+            tip: '操作台钻时严禁戴手套，必须佩戴护目镜！',
+            stageState: {
+              craftFocusMode: 'safety',
+              craftToolsReady: false,
+            },
+          },
+          {
+            title: '动作 2：勾选所有安全规范条目',
+            actionText: cleanStepHints[1] || '逐一勾选符合规范的选项，确保危险错误选项处于未勾选状态。',
+            highlightControl: 'gt_craft_tools',
+            tip: '勾选后卡片边框变为蓝色高亮。',
+            stageState: {
+              craftFocusMode: 'safety',
+              craftToolsReady: true,
+            },
+          },
+        ],
+      };
+    }
+
+    if (isTool) {
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：为工序选配对应工量具`,
+        summary: '只针对本步操作：在右侧「加工工艺流程图」卡片下拉框选对工量具。',
+        pitfall,
+        frames: [
+          {
+            title: '动作 1：在已排工序列表找到目标工序卡片',
+            actionText: cleanStepHints[0] || '在右侧「2. 加工工艺流程图」中找到题目指定的那道工序。',
+            highlightControl: 'gt_craft_tools',
+            tip: '如果还没把该工序加进来，先从左侧工序池点击添加。',
+            stageState: {
+              craftFocusMode: 'tool',
+              craftToolsReady: false,
+            },
+          },
+          {
+            title: '动作 2：点击卡片右侧下拉框选定专用工量具',
+            actionText: cleanStepHints[1] || '打开该工序卡片右侧下拉框，选择对应的加工工具。',
+            highlightControl: 'gt_craft_tools',
+            tip: '划线用划针/钢直尺/角尺，钻孔前用样冲冲眼，锯割用手锯。',
+            stageState: {
+              craftFocusMode: 'tool',
+              craftToolsReady: true,
+            },
+          },
+        ],
+      };
+    }
+  }
+
+  // ===== 6. EXCEL SINGLE-STEP FOCUSED =====
+  if (cat === 'excel') {
+    const rangeMatch = joined.match(/\b([A-I]\d+\s*:\s*[A-I]\d+)\b/i);
+    const cellMatch = joined.match(/\b([A-I]\d+)\b/i);
+    const formulaMatch = joined.match(/(=[A-Z0-9_.:()$+\-*/,"]+)/i);
+    const targetRange = (rangeMatch?.[1] || cellMatch?.[1] || 'D3').replace(/\s+/g, '').toUpperCase();
+    const isMerge = /合并/.test(instr);
+    const isSort = /排序|升序|降序/.test(instr);
+    const isFilter = /筛选/.test(instr);
+    const isChart = /图表|柱形图|折线图|饼图/.test(instr);
+    const isFormula = /公式|=SUM|=AVERAGE|=MAX|=MIN|=COUNT|=IF|=RANK|自动求和|填充柄/.test(joined);
+
+    if (isMerge) {
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：选中 ${targetRange} 并点击「合并后居中」`,
+        summary: `只针对本步操作：先选中 ${targetRange}，再点击工具栏「合并后居中」。`,
+        pitfall,
+        frames: [
+          {
+            title: `动作 1：选中单元格区域 ${targetRange}`,
+            actionText: cleanStepHints[0] || `在表格拖动或直接在左上角名称框输入「${targetRange}」后回车选中。`,
+            highlightControl: 'range_box',
+            tip: '只有选中多个连续格子（带冒号），合并按钮才会生效。',
+            stageState: { rangeBox: targetRange, mergedTitle: false },
+          },
+          {
+            title: '动作 2：点击上方工具栏「合并后居中」按钮',
+            actionText: cleanStepHints[1] || '点击工具栏「合并后居中」，标题区域即合并并居中显示。',
+            highlightControl: 'btn_merge',
+            tip: '若需设置加粗或填充色，保持选中直接点工具栏即可。',
+            stageState: { rangeBox: targetRange, mergedTitle: true },
+          },
+        ],
+      };
+    }
+
+    if (isFormula) {
+      const fText = formulaMatch?.[1] || '=SUM(B3:C3)';
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：在 ${targetRange} 输入公式并填充`,
+        summary: `只针对本步操作：选中 ${targetRange} → 输入 ${fText}（或点「Σ 自动求和」）→ 回车或双击绿点填充柄。`,
+        pitfall,
+        frames: [
+          {
+            title: `动作 1：单击选中 ${targetRange} 并输入公式`,
+            actionText: cleanStepHints[0] || `先点中单元格 ${targetRange}，确认名称框显示 ${targetRange}。`,
+            highlightControl: 'cell_D2',
+            tip: '必须以英文等号 = 开头，也可以直接点击工具栏「Σ 自动求和」一键生成。',
+            stageState: { rangeBox: targetRange, formulaBar: '', cellValue: '', excelAutoSum: true },
+          },
+          {
+            title: '动作 2：按 Enter 算出结果，并可用右下角绿点向下填充',
+            actionText: cleanStepHints[1] || `在 fx 栏输入 ${fText} 按回车，随后可拖动/双击格角绿点「填充柄」自动计算整列。`,
+            highlightControl: 'fx_bar',
+            tip: '拖动或双击单元格右下角的绿色填充柄，公式行号会自动向下顺延！',
+            stageState: { rangeBox: targetRange, formulaBar: fText, cellValue: '183', excelFillHandle: true },
+          },
+        ],
+      };
+    }
+
+    if (isSort || isFilter || isChart) {
+      return {
+        ...baseTopic,
+        id: `${baseTopic.id}_step_${stepNo}`,
+        label: `第 ${stepNo} 步专场演示：${isChart ? '插入统计图表' : isSort ? '数据排序' : '条件筛选'}`,
+        summary: `只针对本步操作：${instr}`,
+        pitfall,
+        frames: [
+          {
+            title: `动作 1：${isChart ? '点击工具栏「插入图表」' : `先点中目标列单元格（如 ${targetRange}）`}`,
+            actionText: cleanStepHints[0] || baseTopic.frames[0]?.actionText || instr,
+            highlightControl: isChart ? 'btn_chart' : isSort ? 'cell_D3' : 'btn_filter',
+            tip: baseTopic.frames[0]?.tip || '',
+            stageState: { rangeBox: targetRange, showChart: false, sortedDesc: false, filtered: false },
+          },
+          {
+            title: `动作 2：${isChart ? '填好标题与区域并生成图表' : isSort ? '点击「升序 / 降序」完成排序' : '输入关键词并点击「应用筛选」'}`,
+            actionText: cleanStepHints[1] || baseTopic.frames[1]?.actionText || instr,
+            highlightControl: isChart ? 'chart_area' : isSort ? 'btn_sort' : 'excel_toolbar',
+            tip: baseTopic.frames[1]?.tip || '',
+            stageState: {
+              rangeBox: targetRange,
+              showChart: isChart,
+              sortedDesc: isSort,
+              filtered: isFilter,
+            },
+          },
+        ],
+      };
+    }
+  }
+
+  // ===== 7. GENERIC SINGLE-STEP WRAPPER (Word/Web/File/Python/SQL/Math2/Fallback) =====
+  // Always limit to exactly 2 actions strictly scoped to THIS single step!
+  const firstFrame = baseTopic.frames[0];
+  const lastFrame = baseTopic.frames[baseTopic.frames.length - 1] || firstFrame;
+
+  const action1Text =
+    cleanStepHints[0] ||
+    firstFrame?.actionText ||
+    `先在右侧工作区定位到与「${instr}」对应的工具栏或对象区域。`;
+  const action2Text =
+    cleanStepHints[1] ||
+    lastFrame?.actionText ||
+    `按照题目要求完成本步设置（${instr}），核对实时预览状态无误。`;
+  const extraHintTip =
+    cleanStepHints.slice(2).join('；') ||
+    lastFrame?.tip ||
+    firstFrame?.tip ||
+    '做完本步即可点击左侧「完成并检查」验证是否通过。';
+
+  return {
+    ...baseTopic,
+    id: `${baseTopic.id}_step_${stepNo}`,
+    label: `第 ${stepNo} 步专场演示`,
+    summary: `只演示本步具体操作：${instr}`,
+    pitfall,
+    frames: [
+      {
+        title: `动作 1：定位操作位置与目标工具`,
+        actionText: action1Text,
+        highlightControl: firstFrame?.highlightControl || '',
+        tip: firstFrame?.tip || '先看清上方工具栏按钮或目标面板位置，再点击执行。',
+        stageState: firstFrame?.stageState || {},
+      },
+      {
+        title: `动作 2：执行设置并核对结果`,
+        actionText: action2Text,
+        highlightControl: lastFrame?.highlightControl || firstFrame?.highlightControl || '',
+        tip: extraHintTip,
+        stageState: lastFrame?.stageState || firstFrame?.stageState || {},
+      },
+    ],
+  };
+}
+
 export default function StepGuideShowcase({
   topicId,
+  questionType,
   stepNumber,
   questionTitle,
   stepInstruction,
+  concreteSteps,
+  pitfallTip,
   allowTopicSwitch = true,
   onSelectTopic,
 }: Props) {
   const initialTopic = useMemo(
-    () => GUIDE_TOPICS.find((t) => t.id === topicId) || GUIDE_TOPICS[0],
-    [topicId]
+    () =>
+      GUIDE_TOPICS.find((t) => t.id === topicId) ||
+      (questionType ? GUIDE_TOPICS.find((t) => t.category === questionType) : undefined) ||
+      GUIDE_TOPICS[0],
+    [topicId, questionType]
   );
 
   const [selectedId, setSelectedId] = useState(initialTopic.id);
   const [subjectTab, setSubjectTab] = useState<'all' | SubjectId>(() =>
-    topicId ? getSubjectForType(initialTopic.category) : 'all'
+    topicId || questionType ? getSubjectForType(initialTopic.category) : 'all'
   );
   const [frameIndex, setFrameIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
+  const [showAllTopics, setShowAllTopics] = useState(!stepInstruction);
 
   useEffect(() => {
-    if (topicId) {
-      const matched = GUIDE_TOPICS.find((t) => t.id === topicId);
+    const matched =
+      (topicId ? GUIDE_TOPICS.find((t) => t.id === topicId) : undefined) ||
+      (questionType ? GUIDE_TOPICS.find((t) => t.category === questionType) : undefined);
+    Promise.resolve().then(() => {
       if (matched) {
-        Promise.resolve().then(() => {
-          setSelectedId(topicId);
-          setSubjectTab(getSubjectForType(matched.category));
-          setFrameIndex(0);
-          setPlaying(true);
-        });
+        setSelectedId(matched.id);
+        setSubjectTab(getSubjectForType(matched.category));
       }
-    }
-  }, [topicId]);
+      setFrameIndex(0);
+      setPlaying(true);
+      setShowAllTopics(!stepInstruction);
+    });
+  }, [topicId, questionType, stepNumber, stepInstruction]);
 
   const visibleCategories = useMemo(
     () =>
@@ -1388,10 +2190,23 @@ export default function StepGuideShowcase({
     [subjectTab]
   );
 
-  const currentTopic = useMemo(
-    () => GUIDE_TOPICS.find((t) => t.id === selectedId) || GUIDE_TOPICS[0],
-    [selectedId]
+  const baseTopic = useMemo(
+    () => GUIDE_TOPICS.find((t) => t.id === selectedId) || initialTopic,
+    [selectedId, initialTopic]
   );
+
+  const isFocusedMode = Boolean(stepInstruction && (!allowTopicSwitch || !showAllTopics));
+
+  const currentTopic = useMemo(() => {
+    if (!isFocusedMode || !stepInstruction) return baseTopic;
+    return buildFocusedStepTopic(baseTopic, {
+      questionType: questionType || baseTopic.category,
+      stepNumber,
+      stepInstruction,
+      concreteSteps,
+      pitfallTip,
+    });
+  }, [isFocusedMode, stepInstruction, baseTopic, questionType, stepNumber, concreteSteps, pitfallTip]);
 
   const safeFrameIndex = Math.min(frameIndex, currentTopic.frames.length - 1);
   const currentFrame = currentTopic.frames[safeFrameIndex];
@@ -1402,14 +2217,15 @@ export default function StepGuideShowcase({
       setFrameIndex((prev) =>
         prev + 1 >= currentTopic.frames.length ? 0 : prev + 1
       );
-    }, 3200);
+    }, isFocusedMode ? 4200 : 3200);
     return () => clearInterval(timer);
-  }, [playing, currentTopic.frames.length, currentTopic.id]);
+  }, [playing, currentTopic.frames.length, currentTopic.id, isFocusedMode]);
 
   const selectTopic = (id: string) => {
     setSelectedId(id);
     setFrameIndex(0);
     setPlaying(true);
+    setShowAllTopics(true);
     onSelectTopic?.(id);
   };
 
@@ -1417,24 +2233,39 @@ export default function StepGuideShowcase({
     <div className="space-y-4">
       {/* Contextual Question Banner when opened from an active exam step */}
       {(questionTitle || stepInstruction) && (
-        <div className="bg-sky-50 border border-sky-200 rounded-xl p-3.5 space-y-1">
-          <div className="flex items-center gap-2 text-xs font-semibold text-sky-900">
-            <Lightbulb className="w-4 h-4 text-sky-600 shrink-0" />
-            <span>
-              当前需要完成的任务{stepNumber ? `（第 ${stepNumber} 步）` : ''}
-              {questionTitle ? ` · ${questionTitle}` : ''}
-            </span>
+        <div className="bg-sky-50 border border-sky-200 rounded-xl p-3.5 space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-sky-900">
+              <Lightbulb className="w-4 h-4 text-sky-600 shrink-0" />
+              <span>
+                {stepNumber ? `第 ${stepNumber} 步专场演示` : '当前步骤专场演示'}
+                {isFocusedMode ? ' · 仅演示本步具体操作' : ''}
+                {questionTitle ? ` · ${questionTitle}` : ''}
+              </span>
+            </div>
+            {allowTopicSwitch && stepInstruction && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAllTopics((prev) => !prev);
+                  setFrameIndex(0);
+                }}
+                className="h-6 px-2.5 rounded-md border border-sky-300 bg-white hover:bg-sky-100 text-[11px] font-medium text-sky-800 whitespace-nowrap shrink-0"
+              >
+                {showAllTopics ? '回到本步专场演示' : '查看全部题型通览'}
+              </button>
+            )}
           </div>
           {stepInstruction && (
-            <p className="text-xs text-slate-700 leading-relaxed pl-6">
-              题目要求：{stepInstruction}
+            <p className="text-xs text-slate-800 leading-relaxed pl-6">
+              本步要求：{stepInstruction}
             </p>
           )}
         </div>
       )}
 
-      {/* Optional Topic Directory Switcher */}
-      {allowTopicSwitch && (
+      {/* Optional Topic Directory Switcher (Hidden in Focused Single-Step Mode unless explicitly toggled on /guide) */}
+      {allowTopicSwitch && showAllTopics && (
         <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-semibold text-slate-700">
@@ -1621,7 +2452,7 @@ export default function StepGuideShowcase({
                         : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
                     }`}
                   >
-                    步骤 {idx + 1}
+                    {isFocusedMode ? `动作 ${idx + 1}` : `步骤 ${idx + 1}`}
                   </button>
                 ))}
               </div>
@@ -1635,8 +2466,17 @@ export default function StepGuideShowcase({
         {/* Right/Bottom: Step-by-Step Beginner Instructions & Pitfall Callout */}
         <div className="lg:col-span-5 space-y-3">
           <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5">
-            <div className="text-xs font-semibold text-slate-900">
-              小白分步操作讲解
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-slate-900">
+                {isFocusedMode
+                  ? `第 ${stepNumber || 1} 步 · 手把手动作拆解`
+                  : '小白分步操作讲解'}
+              </div>
+              {isFocusedMode && (
+                <span className="text-[11px] text-sky-700 font-medium">
+                  共 {currentTopic.frames.length} 个连续动作
+                </span>
+              )}
             </div>
             <div className="space-y-2">
               {currentTopic.frames.map((frame, idx) => {
@@ -1929,10 +2769,10 @@ function MockSimulatorStage({
 
     return (
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden text-xs">
-        {/* Excel Toolbar */}
+        {/* Excel Ribbon Toolbar */}
         <div
           className={`bg-slate-50 border-b border-slate-200 p-2 flex flex-wrap items-center gap-1.5 ${
-            hc === 'excel_toolbar' ? 'ring-2 ring-sky-300 bg-sky-50/40' : ''
+            hc === 'excel_toolbar' ? 'ring-2 ring-emerald-400 bg-emerald-50/40' : ''
           }`}
         >
           <span className="px-1.5 py-0.5 rounded border border-slate-200 bg-white font-bold">
@@ -1941,22 +2781,31 @@ function MockSimulatorStage({
           <span className="px-2 py-0.5 rounded border border-slate-200 bg-white text-[11px]">
             居中
           </span>
+          <span
+            className={`px-2 py-0.5 rounded border text-[11px] ${
+              hc === 'btn_merge'
+                ? 'bg-emerald-100 border-emerald-600 text-emerald-950 font-semibold ring-2 ring-emerald-300'
+                : 'bg-white border-slate-200 text-slate-700'
+            }`}
+          >
+            合并后居中
+          </span>
           <span className="px-2 py-0.5 rounded border border-slate-200 bg-white text-[11px]">
             数字格式
           </span>
           <span
             className={`px-2 py-0.5 rounded border text-[11px] ${
-              hc === 'btn_merge'
-                ? 'bg-sky-100 border-sky-500 text-sky-900 font-semibold ring-2 ring-sky-300'
+              st.excelAutoSum
+                ? 'bg-emerald-100 border-emerald-600 text-emerald-950 font-semibold ring-2 ring-emerald-300'
                 : 'bg-white border-slate-200 text-slate-700'
             }`}
           >
-            合并/取消
+            Σ 自动求和
           </span>
           <span
             className={`px-2 py-0.5 rounded border text-[11px] ${
               hc === 'btn_sort'
-                ? 'bg-sky-100 border-sky-500 text-sky-900 font-semibold ring-2 ring-sky-300'
+                ? 'bg-emerald-100 border-emerald-600 text-emerald-950 font-semibold ring-2 ring-emerald-300'
                 : 'bg-white border-slate-200 text-slate-700'
             }`}
           >
@@ -1965,7 +2814,7 @@ function MockSimulatorStage({
           <span
             className={`px-2 py-0.5 rounded border text-[11px] ${
               hc === 'btn_filter'
-                ? 'bg-sky-100 border-sky-500 text-sky-900 font-semibold ring-2 ring-sky-300'
+                ? 'bg-emerald-100 border-emerald-600 text-emerald-950 font-semibold ring-2 ring-emerald-300'
                 : 'bg-white border-slate-200 text-slate-700'
             }`}
           >
@@ -1974,7 +2823,7 @@ function MockSimulatorStage({
           <span
             className={`px-2 py-0.5 rounded border text-[11px] ${
               hc === 'btn_chart'
-                ? 'bg-sky-100 border-sky-500 text-sky-900 font-semibold ring-2 ring-sky-300'
+                ? 'bg-emerald-100 border-emerald-600 text-emerald-950 font-semibold ring-2 ring-emerald-300'
                 : 'bg-white border-slate-200 text-slate-700'
             }`}
           >
@@ -1990,17 +2839,17 @@ function MockSimulatorStage({
           <div
             className={`px-2 py-0.5 rounded border text-[11px] font-mono tabular-nums min-w-[60px] text-center ${
               hc === 'range_box'
-                ? 'border-sky-500 bg-sky-50 text-sky-900 font-bold ring-2 ring-sky-200'
+                ? 'border-emerald-600 bg-emerald-50 text-emerald-900 font-bold ring-2 ring-emerald-200'
                 : 'border-slate-200 bg-slate-50 text-slate-700'
             }`}
           >
             {st.rangeBox || 'D2'}
           </div>
-          <span className="text-slate-400 font-serif italic text-xs">fx</span>
+          <span className="text-slate-500 font-serif italic font-bold text-xs">fx</span>
           <div
             className={`flex-1 px-2 py-0.5 rounded border font-mono text-[11px] min-h-[24px] flex items-center justify-between ${
               hc === 'fx_bar'
-                ? 'border-sky-500 bg-sky-50 text-sky-900 ring-2 ring-sky-200'
+                ? 'border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-200'
                 : 'border-slate-200 bg-slate-50/50 text-slate-700'
             }`}
           >
@@ -2029,15 +2878,15 @@ function MockSimulatorStage({
                 {st.mergedTitle ? (
                   <td
                     colSpan={4}
-                    className="border border-slate-300 bg-sky-50 text-center font-bold py-1 text-slate-900"
+                    className="border border-slate-300 bg-emerald-50 text-center font-bold py-1 text-slate-900 outline-2 -outline-offset-2 outline-emerald-700"
                   >
-                    {st.cellValue || '高一信息技术会考成绩表（已合并居中）'}
+                    {st.cellValue || '高一信息技术会考成绩表（已合并后居中）'}
                   </td>
                 ) : (
                   <>
                     <td
                       className={`border border-slate-300 px-2 py-1 ${
-                        hc === 'cell_A1' ? 'ring-2 ring-sky-500 bg-sky-50 font-semibold' : ''
+                        hc === 'cell_A1' ? 'outline-2 -outline-offset-2 outline-emerald-700 bg-emerald-50 font-semibold' : ''
                       }`}
                     >
                       {st.cellValue || '成绩表'}
@@ -2056,8 +2905,8 @@ function MockSimulatorStage({
                 <td className="border border-slate-300 px-2 py-1">笔试</td>
                 <td className="border border-slate-300 px-2 py-1">上机</td>
                 <td
-                  className={`border border-slate-300 px-2 py-1 ${
-                    hc === 'cell_D2' ? 'ring-2 ring-sky-500 bg-sky-50 font-semibold' : ''
+                  className={`border border-slate-300 px-2 py-1 relative ${
+                    hc === 'cell_D2' ? 'outline-2 -outline-offset-2 outline-emerald-700 bg-emerald-50 font-semibold' : ''
                   }`}
                 >
                   {rows[0].d ? rows[0].d : '总分'}
@@ -2072,11 +2921,19 @@ function MockSimulatorStage({
                   <td className="border border-slate-300 px-2 py-1">{r.b}</td>
                   <td className="border border-slate-300 px-2 py-1">{r.c}</td>
                   <td
-                    className={`border border-slate-300 px-2 py-1 ${
-                      i === 0 && hc === 'cell_D3' ? 'ring-2 ring-sky-500 bg-sky-50 font-semibold' : ''
+                    className={`border border-slate-300 px-2 py-1 relative ${
+                      i === 0 && (hc === 'cell_D3' || st.excelFillHandle)
+                        ? 'outline-2 -outline-offset-2 outline-emerald-700 bg-emerald-50 font-semibold'
+                        : ''
                     }`}
                   >
                     {r.d || '待计算'}
+                    {i === 0 && st.excelFillHandle && (
+                      <span
+                        title="填充柄"
+                        className="w-2.5 h-2.5 bg-emerald-700 border border-white absolute -right-1 -bottom-1"
+                      />
+                    )}
                   </td>
                 </tr>
               ))}
@@ -2089,6 +2946,14 @@ function MockSimulatorStage({
               <CheckCircle2 className="w-4 h-4 text-teal-600" />
             </div>
           )}
+        </div>
+
+        {/* Bottom Sheet Tab Bar */}
+        <div className="bg-slate-100 border-t border-slate-200 px-2.5 py-1 flex items-center justify-between text-[10px] text-slate-500">
+          <span className="px-2 py-0.5 bg-white border border-slate-300 border-b-2 border-b-emerald-600 rounded-t text-emerald-800 font-semibold">
+            Sheet1
+          </span>
+          <span className="tabular-nums">拖动或双击单元格右下角绿点可向下填充公式</span>
         </div>
       </div>
     );
@@ -2364,6 +3229,286 @@ function MockSimulatorStage({
 
   // ================= GT: SKETCH 3-VIEW =================
   if (category === 'sketch3view') {
+    const targetView = st.sketchTargetView;
+    const targetStyle = st.sketchTargetStyle || (st.sketchShowHidden ? 'dashed' : st.sketchCenterLine ? 'center' : 'solid');
+    const coords = st.sketchTargetCoords;
+    const isFocusedSketch = Boolean(targetView);
+
+    // 1:1 Single-Step Focused Sketch Stage (shows ONLY the target toolbar & zoomed target view with numbered grid)
+    if (isFocusedSketch) {
+      const gridCols = 8;
+      const gridRows = 6;
+      const cellPx = 28;
+      const pad = 24;
+      const svgW = gridCols * cellPx + pad * 2;
+      const svgH = gridRows * cellPx + pad * 2;
+      const toSvg = (gx: number, gy: number) => ({
+        x: pad + Math.max(0, Math.min(gridCols, gx)) * cellPx,
+        y: pad + Math.max(0, Math.min(gridRows, gy)) * cellPx,
+      });
+
+      const viewTitle =
+        targetView === 'dim'
+          ? '尺寸标注与已画图线清单'
+          : SKETCH_VIEW_CN[targetView as 'front' | 'top' | 'left'];
+      const p1 = coords ? toSvg(coords.x1, coords.y1) : toSvg(2, 1);
+      const p2 = coords ? toSvg(coords.x2, coords.y2) : toSvg(2, 5);
+      const dashArray =
+        targetStyle === 'dashed'
+          ? '5 4'
+          : targetStyle === 'center'
+            ? '8 3 2 3'
+            : undefined;
+
+      return (
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden text-xs">
+          {/* Exact 1:1 Simulator Toolbar */}
+          <div
+            className={`bg-slate-50 border-b border-slate-200 p-2 flex flex-wrap items-center gap-1.5 ${
+              st.sketchStageAction === 'select_tool'
+                ? 'ring-2 ring-inset ring-sky-400 bg-sky-50/40'
+                : ''
+            }`}
+          >
+            <span
+              className={`px-2 py-0.5 rounded text-[11px] font-medium border ${
+                targetStyle !== 'erase'
+                  ? 'bg-sky-600 border-sky-600 text-white'
+                  : 'bg-white border-slate-200 text-slate-600'
+              }`}
+            >
+              画线工具
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded text-[11px] font-medium border ${
+                targetStyle === 'erase'
+                  ? 'bg-sky-600 border-sky-600 text-white ring-2 ring-amber-400'
+                  : 'bg-white border-slate-200 text-slate-600'
+              }`}
+            >
+              橡皮擦
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded text-[11px] border ${
+                targetStyle === 'solid'
+                  ? 'border-sky-500 bg-sky-50 text-sky-900 font-semibold ring-2 ring-sky-300'
+                  : 'border-slate-200 bg-white text-slate-600'
+              }`}
+            >
+              粗实线（可见轮廓）
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded text-[11px] border ${
+                targetStyle === 'dashed'
+                  ? 'border-sky-500 bg-sky-50 text-sky-900 font-semibold ring-2 ring-sky-300'
+                  : 'border-slate-200 bg-white text-slate-600'
+              }`}
+            >
+              虚线（不可见轮廓）
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded text-[11px] border ${
+                targetStyle === 'center'
+                  ? 'border-sky-500 bg-sky-50 text-sky-900 font-semibold ring-2 ring-sky-300'
+                  : 'border-slate-200 bg-white text-slate-600'
+              }`}
+            >
+              细点画线（对称轴线）
+            </span>
+            {st.sketchStageAction === 'select_tool' && (
+              <PointerHint
+                label={
+                  targetStyle === 'erase'
+                    ? '先点橡皮擦'
+                    : `先点「${SKETCH_STYLE_CN[targetStyle].replace(/（.*）/, '')}」`
+                }
+              />
+            )}
+          </div>
+
+          {/* Focused Single Target Panel (NO unrelated views or unrelated dimensions!) */}
+          <div className="p-3 bg-slate-50/50">
+            {targetView === 'dim' ? (
+              <div className="bg-white border-2 border-sky-400 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-900">
+                    尺寸标注与已画图线清单（位于画板右下角）
+                  </span>
+                  <PointerHint label="在这里填纯数字" />
+                </div>
+                <div className="flex items-center gap-2 bg-sky-50/50 border border-sky-200 rounded-lg p-3">
+                  <span className="text-xs font-medium text-slate-700 flex-1">
+                    {st.sketchTargetDimLabel || '总长 L (mm)'}
+                  </span>
+                  <div className="w-28 h-8 px-2.5 rounded border-2 border-sky-500 bg-white font-mono text-xs font-bold text-sky-900 flex items-center justify-end tabular-nums">
+                    填写数值
+                  </div>
+                  <span className="text-xs text-slate-500">mm</span>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white border border-sky-300 rounded-xl p-3 flex flex-col items-center">
+                <div className="w-full flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold text-slate-900">
+                    聚焦目标区域：{viewTitle}
+                  </span>
+                  {coords && (
+                    <span className="text-[11px] font-mono tabular-nums text-sky-700 font-semibold">
+                      坐标 ({coords.x1},{coords.y1}) → ({coords.x2},{coords.y2})
+                    </span>
+                  )}
+                </div>
+
+                <svg
+                  viewBox={`0 0 ${svgW} ${svgH}`}
+                  className="w-full max-w-[330px] bg-slate-50 border border-slate-200 rounded-lg select-none"
+                >
+                  {/* Numbered grid matching ThreeViewSketchSimulator 1:1 */}
+                  {Array.from({ length: gridCols + 1 }).map((_, gx) => {
+                    const { x } = toSvg(gx, 0);
+                    return (
+                      <g key={`fgx-${gx}`}>
+                        <line
+                          x1={x}
+                          y1={pad}
+                          x2={x}
+                          y2={pad + gridRows * cellPx}
+                          stroke="#e2e8f0"
+                          strokeWidth={1}
+                        />
+                        <text
+                          x={x}
+                          y={14}
+                          textAnchor="middle"
+                          fontSize="9"
+                          fill="#64748b"
+                          fontFamily="monospace"
+                        >
+                          {gx}
+                        </text>
+                      </g>
+                    );
+                  })}
+                  {Array.from({ length: gridRows + 1 }).map((_, gy) => {
+                    const { y } = toSvg(0, gy);
+                    return (
+                      <g key={`fgy-${gy}`}>
+                        <line
+                          x1={pad}
+                          y1={y}
+                          x2={pad + gridCols * cellPx}
+                          y2={y}
+                          stroke="#e2e8f0"
+                          strokeWidth={1}
+                        />
+                        <text
+                          x={12}
+                          y={y + 3}
+                          textAnchor="middle"
+                          fontSize="9"
+                          fill="#64748b"
+                          fontFamily="monospace"
+                        >
+                          {gy}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {/* Faint base outer box */}
+                  <rect
+                    x={toSvg(1, 1).x}
+                    y={toSvg(1, 1).y}
+                    width={6 * cellPx}
+                    height={4 * cellPx}
+                    fill="none"
+                    stroke="#475569"
+                    strokeWidth={2}
+                  />
+
+                  {/* Highlighted Target Line & Start/End Dots */}
+                  {coords && (
+                    <>
+                      {st.sketchStageAction === 'draw_line' && (
+                        <motion.line
+                          initial={{ opacity: 0.25 }}
+                          animate={{ opacity: 1 }}
+                          transition={{ duration: 0.45 }}
+                          x1={p1.x}
+                          y1={p1.y}
+                          x2={p2.x}
+                          y2={p2.y}
+                          stroke="#0284c7"
+                          strokeWidth={3}
+                          strokeDasharray={dashArray}
+                        />
+                      )}
+                      {st.sketchStageAction === 'erase_line' && (
+                        <line
+                          x1={p1.x}
+                          y1={p1.y}
+                          x2={p2.x}
+                          y2={p2.y}
+                          stroke="#dc2626"
+                          strokeWidth={3}
+                          strokeDasharray="4 3"
+                        />
+                      )}
+
+                      {/* Start point highlight */}
+                      <circle cx={p1.x} cy={p1.y} r={5.5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.5} />
+                      <rect x={p1.x + 7} y={p1.y - 9} width={38} height={15} rx={3} fill="#fef3c7" stroke="#f59e0b" />
+                      <text
+                        x={p1.x + 26}
+                        y={p1.y + 2}
+                        textAnchor="middle"
+                        fontSize="9"
+                        fontWeight="bold"
+                        fontFamily="monospace"
+                        fill="#78350f"
+                      >
+                        ({coords.x1},{coords.y1})
+                      </text>
+
+                      {/* End point highlight */}
+                      <circle cx={p2.x} cy={p2.y} r={5.5} fill="#0284c7" stroke="#0f172a" strokeWidth={1.5} />
+                      <rect x={p2.x + 7} y={p2.y - 9} width={38} height={15} rx={3} fill="#e0f2fe" stroke="#0284c7" />
+                      <text
+                        x={p2.x + 26}
+                        y={p2.y + 2}
+                        textAnchor="middle"
+                        fontSize="9"
+                        fontWeight="bold"
+                        fontFamily="monospace"
+                        fill="#0c4a6e"
+                      >
+                        ({coords.x2},{coords.y2})
+                      </text>
+                    </>
+                  )}
+                </svg>
+
+                {coords && (
+                  <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-700">
+                    <PointerHint
+                      label={
+                        st.sketchStageAction === 'erase_line'
+                          ? '点击多余红/蓝线擦除'
+                          : st.sketchStageAction === 'draw_line'
+                            ? `依次点击 (${coords.x1},${coords.y1}) 和 (${coords.x2},${coords.y2})`
+                            : '确认坐标位置'
+                      }
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // Overview Stage (used when browsing full topic directory)
     return (
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden text-xs">
         <div
@@ -2371,14 +3516,38 @@ function MockSimulatorStage({
             hc === 'gt_sketch_style' ? 'ring-2 ring-inset ring-sky-400 bg-sky-50/40' : ''
           }`}
         >
-          <span className="px-2 py-0.5 rounded border border-sky-400 bg-sky-50 text-sky-900 font-medium text-[11px]">
-            {st.sketchShowHidden ? '虚线（不可见轮廓）' : '粗实线（可见轮廓）'}
-          </span>
-          <span className="px-2 py-0.5 rounded border border-slate-200 bg-white text-slate-600 text-[11px]">
-            细点画线
+          <span className="px-2 py-0.5 rounded bg-sky-600 text-white text-[11px] font-medium">
+            画线工具
           </span>
           <span className="px-2 py-0.5 rounded border border-slate-200 bg-white text-slate-600 text-[11px]">
             橡皮擦
+          </span>
+          <span
+            className={`px-2 py-0.5 rounded border text-[11px] ${
+              !st.sketchShowHidden && !st.sketchCenterLine
+                ? 'border-sky-400 bg-sky-50 text-sky-900 font-medium'
+                : 'border-slate-200 bg-white text-slate-600'
+            }`}
+          >
+            粗实线（可见轮廓）
+          </span>
+          <span
+            className={`px-2 py-0.5 rounded border text-[11px] ${
+              st.sketchShowHidden
+                ? 'border-sky-400 bg-sky-50 text-sky-900 font-medium'
+                : 'border-slate-200 bg-white text-slate-600'
+            }`}
+          >
+            虚线（不可见轮廓）
+          </span>
+          <span
+            className={`px-2 py-0.5 rounded border text-[11px] ${
+              st.sketchCenterLine
+                ? 'border-sky-400 bg-sky-50 text-sky-900 font-medium'
+                : 'border-slate-200 bg-white text-slate-600'
+            }`}
+          >
+            细点画线（对称轴线）
           </span>
           {hc === 'gt_sketch_style' && <PointerHint label="选好对应线型" />}
         </div>
@@ -2405,7 +3574,7 @@ function MockSimulatorStage({
           </div>
           <div className="bg-white border border-slate-200 rounded-lg p-2">
             <div className="text-[10px] font-semibold text-slate-500 mb-1">
-              左视图（宽 × 高 · 高平齐）
+              左视图（宽 × 高）
             </div>
             <svg viewBox="0 0 120 75" className="w-full h-24 bg-slate-50 rounded border border-slate-100">
               <rect x="30" y="15" width="60" height="45" fill="none" stroke="#0f172a" strokeWidth="2" />
@@ -2417,7 +3586,7 @@ function MockSimulatorStage({
           </div>
           <div className="bg-white border border-slate-200 rounded-lg p-2">
             <div className="text-[10px] font-semibold text-slate-500 mb-1">
-              俯视图（长 × 宽 · 长对正）
+              俯视图（长 × 宽）
             </div>
             <svg viewBox="0 0 120 65" className="w-full h-20 bg-slate-50 rounded border border-slate-100">
               <rect x="20" y="12" width="80" height="40" fill="none" stroke="#0f172a" strokeWidth="2" />
@@ -2429,7 +3598,7 @@ function MockSimulatorStage({
               hc === 'gt_sketch_dim' ? 'ring-2 ring-sky-400 bg-sky-50/40' : ''
             }`}
           >
-            <div className="text-[10px] font-semibold text-slate-500">尺寸标注核对</div>
+            <div className="text-[10px] font-semibold text-slate-500">尺寸标注与已画图线清单</div>
             <div className="text-xs font-mono font-bold text-slate-800 mt-1 tabular-nums">
               {st.sketchDimText || '保持长对正、高平齐、宽相等'}
             </div>
@@ -2442,6 +3611,7 @@ function MockSimulatorStage({
 
   // ================= GT: CIRCUIT =================
   if (category === 'circuit') {
+    const pins = st.circuitTargetPins;
     return (
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden text-xs">
         <div
@@ -2449,7 +3619,6 @@ function MockSimulatorStage({
             hc === 'gt_circuit_power' ? 'ring-2 ring-inset ring-sky-400 bg-sky-50/40' : ''
           }`}
         >
-          <span className="font-semibold text-slate-700">电子控制试验台</span>
           <div className="flex items-center gap-2">
             <span
               className={`px-2.5 py-1 rounded text-[11px] font-semibold ${
@@ -2458,10 +3627,15 @@ function MockSimulatorStage({
                   : 'bg-white border border-slate-300 text-slate-700'
               }`}
             >
-              {st.circuitPowered ? '总电源：已闭合通电' : '总电源：已断开'}
+              {st.circuitPowered ? '电源总开关：已通电' : '电源总开关：已断开'}
             </span>
-            {hc === 'gt_circuit_power' && <PointerHint label="点击闭合开关" />}
+            {hc === 'gt_circuit_power' && <PointerHint label="点这里切换通电" />}
           </div>
+          {pins && (
+            <span className="font-mono text-[11px] text-sky-700 font-semibold">
+              目标连线：{pins[0]} → {pins[1]}
+            </span>
+          )}
         </div>
 
         <div className="grid sm:grid-cols-12 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
@@ -2470,7 +3644,9 @@ function MockSimulatorStage({
               hc === 'gt_circuit_env' ? 'ring-2 ring-inset ring-sky-400 bg-sky-50/40' : ''
             }`}
           >
-            <div className="text-[10px] font-semibold text-slate-500">环境参数模拟</div>
+            <div className="text-[10px] font-semibold text-slate-500">
+              {st.circuitFocusMode === 'param' ? '元件参数调节' : '环境参数模拟'}
+            </div>
             <div className="p-2 rounded border border-slate-200 bg-white text-[11px] font-mono text-slate-700 tabular-nums">
               {st.circuitEnvText || '光照度：20 lx / 温度：25 °C'}
             </div>
@@ -2483,6 +3659,7 @@ function MockSimulatorStage({
             >
               执行器件：{st.circuitLedOn ? '已导通点亮' : '未导通'}
             </div>
+            {hc === 'gt_circuit_env' && <PointerHint label="在这里调节数值" />}
           </div>
 
           <div
@@ -2492,16 +3669,48 @@ function MockSimulatorStage({
           >
             <svg viewBox="0 0 280 120" className="w-full h-36 bg-slate-50 rounded-lg border border-slate-200">
               <rect x="16" y="42" width="44" height="32" rx="6" fill="#e0f2fe" stroke="#0284c7" strokeWidth="1.5" />
-              <text x="38" y="62" textAnchor="middle" fontSize="11" fill="#0369a1" fontWeight="bold">VCC</text>
+              <text x="38" y="62" textAnchor="middle" fontSize="11" fill="#0369a1" fontWeight="bold">
+                {pins ? pins[0].split('.')[0].toUpperCase() : 'VCC'}
+              </text>
 
-              <rect x="92" y="42" width="52" height="32" rx="6" fill="#fef3c7" stroke="#d97706" strokeWidth="1.5" />
-              <text x="118" y="62" textAnchor="middle" fontSize="10" fill="#92400e">传感器/R</text>
+              <rect x="92" y="42" width="56" height="32" rx="6" fill="#fef3c7" stroke="#d97706" strokeWidth="1.5" />
+              <text x="120" y="62" textAnchor="middle" fontSize="10" fill="#92400e">
+                {pins ? pins[1].split('.')[0].toUpperCase() : '传感器/R'}
+              </text>
 
-              <circle cx="192" cy="58" r="17" fill={st.circuitLedOn ? '#fde047' : '#f1f5f9'} stroke={st.circuitLedOn ? '#ca8a04' : '#64748b'} strokeWidth="2" />
-              <text x="192" y="62" textAnchor="middle" fontSize="10" fill="#0f172a" fontWeight="bold">LED</text>
+              <circle cx="194" cy="58" r="17" fill={st.circuitLedOn ? '#fde047' : '#f1f5f9'} stroke={st.circuitLedOn ? '#ca8a04' : '#64748b'} strokeWidth="2" />
+              <text x="194" y="62" textAnchor="middle" fontSize="10" fill="#0f172a" fontWeight="bold">LED</text>
 
-              <rect x="228" y="42" width="38" height="32" rx="6" fill="#e2e8f0" stroke="#475569" strokeWidth="1.5" />
-              <text x="247" y="62" textAnchor="middle" fontSize="10" fill="#334155">GND</text>
+              <rect x="230" y="42" width="36" height="32" rx="6" fill="#e2e8f0" stroke="#475569" strokeWidth="1.5" />
+              <text x="248" y="62" textAnchor="middle" fontSize="10" fill="#334155">GND</text>
+
+              {/* Pin dots for 1:1 pin-to-pin wiring guidance */}
+              <circle
+                cx="60"
+                cy="58"
+                r={st.circuitStepAction === 'click_pin_1' ? 5.5 : 4}
+                fill={st.circuitStepAction === 'click_pin_1' ? '#f59e0b' : '#0284c7'}
+                stroke="#0f172a"
+                strokeWidth="1.2"
+              />
+              <circle
+                cx="92"
+                cy="58"
+                r={st.circuitStepAction === 'click_pin_2' ? 5.5 : 4}
+                fill={st.circuitStepAction === 'click_pin_2' ? '#f59e0b' : '#0284c7'}
+                stroke="#0f172a"
+                strokeWidth="1.2"
+              />
+              {pins && (
+                <>
+                  <text x="58" y="34" textAnchor="middle" fontSize="9" fontFamily="monospace" fill="#0369a1" fontWeight="bold">
+                    {pins[0]}
+                  </text>
+                  <text x="108" y="34" textAnchor="middle" fontSize="9" fontFamily="monospace" fill="#92400e" fontWeight="bold">
+                    {pins[1]}
+                  </text>
+                </>
+              )}
 
               <line
                 x1="60"
@@ -2513,22 +3722,22 @@ function MockSimulatorStage({
                 strokeDasharray={st.circuitWired ? undefined : '4 3'}
               />
               <line
-                x1="144"
+                x1="148"
                 y1="58"
-                x2="175"
+                x2="177"
                 y2="58"
-                stroke={st.circuitWired ? '#0284c7' : '#cbd5e1'}
+                stroke={st.circuitWired && !pins ? '#0284c7' : '#cbd5e1'}
                 strokeWidth="2.5"
-                strokeDasharray={st.circuitWired ? undefined : '4 3'}
+                strokeDasharray={st.circuitWired && !pins ? undefined : '4 3'}
               />
               <line
-                x1="209"
+                x1="211"
                 y1="58"
-                x2="228"
+                x2="230"
                 y2="58"
-                stroke={st.circuitWired ? '#0284c7' : '#cbd5e1'}
+                stroke={st.circuitWired && !pins ? '#0284c7' : '#cbd5e1'}
                 strokeWidth="2.5"
-                strokeDasharray={st.circuitWired ? undefined : '4 3'}
+                strokeDasharray={st.circuitWired && !pins ? undefined : '4 3'}
               />
             </svg>
           </div>
@@ -2539,6 +3748,7 @@ function MockSimulatorStage({
 
   // ================= GT: STRUCTURE =================
   if (category === 'structure') {
+    const nodes = st.structTargetNodes || ['A', 'C'];
     return (
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden text-xs">
         <div
@@ -2546,15 +3756,22 @@ function MockSimulatorStage({
             hc === 'gt_struct_controls' ? 'ring-2 ring-inset ring-sky-400 bg-sky-50/40' : ''
           }`}
         >
-          <span className="text-[11px] font-medium text-slate-700">
-            连接方式：{st.structJoint === 'rigid' ? '刚连接' : '铰连接'} · 支承面宽度：{st.structStable ? '加宽稳固' : '偏窄'}
-          </span>
+          <div className="flex items-center gap-1.5">
+            {st.structMaterialLabel ? (
+              <span className="px-2 py-0.5 rounded border border-sky-400 bg-sky-50 text-sky-900 font-semibold text-[11px]">
+                材料：{st.structMaterialLabel}
+              </span>
+            ) : null}
+            <span className="text-[11px] font-medium text-slate-700">
+              {st.structJoint === 'rigid' ? '刚连接（固定）' : '铰连接（可转动）'} · 底座支撑宽：{st.structStable ? '加宽稳固' : '默认宽度'}
+            </span>
+          </div>
           <span
             className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
               st.structStable ? 'bg-teal-50 text-teal-800 border border-teal-200' : 'bg-amber-50 text-amber-800 border border-amber-200'
             }`}
           >
-            {st.structStable ? '结构稳固（形成三角形）' : '存在变形倾倒风险'}
+            {st.structStable ? '安全系数 ≥ 1.0 · 结构稳固' : '待加装斜撑或参数调整'}
           </span>
         </div>
 
@@ -2563,16 +3780,20 @@ function MockSimulatorStage({
             hc === 'gt_struct_canvas' ? 'ring-2 ring-inset ring-sky-400' : ''
           }`}
         >
-          <svg viewBox="0 0 260 120" className="w-full h-36 bg-slate-50 rounded-lg border border-slate-200">
+          <svg viewBox="0 0 260 124" className="w-full h-36 bg-slate-50 rounded-lg border border-slate-200">
             <line x1="40" y1="100" x2="220" y2="100" stroke="#94a3b8" strokeWidth="3" />
             <rect x="75" y="25" width="110" height="75" fill="none" stroke="#334155" strokeWidth="3" />
             {st.structHasBrace && (
               <line x1="75" y1="100" x2="185" y2="25" stroke="#0284c7" strokeWidth="3" />
             )}
-            <circle cx="75" cy="25" r="4" fill="#0f172a" />
-            <circle cx="185" cy="25" r="4" fill="#0f172a" />
-            <circle cx="75" cy="100" r="4" fill="#0f172a" />
-            <circle cx="185" cy="100" r="4" fill="#0f172a" />
+            <circle cx="75" cy="25" r="5" fill="#0f172a" />
+            <text x="64" y="22" fontSize="10" fontWeight="bold" fill="#0f172a">D</text>
+            <circle cx="185" cy="25" r="5" fill="#0284c7" stroke="#0f172a" strokeWidth="1.5" />
+            <text x="194" y="22" fontSize="10" fontWeight="bold" fill="#0369a1">{nodes[1]}</text>
+            <circle cx="75" cy="100" r="5" fill="#f59e0b" stroke="#0f172a" strokeWidth="1.5" />
+            <text x="63" y="96" fontSize="10" fontWeight="bold" fill="#92400e">{nodes[0]}</text>
+            <circle cx="185" cy="100" r="5" fill="#0f172a" />
+            <text x="194" y="96" fontSize="10" fontWeight="bold" fill="#0f172a">B</text>
           </svg>
         </div>
       </div>
@@ -2581,6 +3802,11 @@ function MockSimulatorStage({
 
   // ================= GT: CONTROL =================
   if (category === 'control') {
+    const slotsList = st.controlClosed
+      ? ['给定量（输入）', '比较器', '控制器', '执行器', '被控对象', '被控量（输出）']
+      : ['给定量（输入）', '控制器', '执行器', '被控对象', '被控量（输出）'];
+    const targetSlot = st.controlTargetSlot;
+
     return (
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden text-xs">
         <div
@@ -2590,13 +3816,13 @@ function MockSimulatorStage({
         >
           <div className="flex items-center gap-1.5">
             <span className="px-2 py-0.5 rounded border border-sky-400 bg-sky-50 text-sky-900 font-semibold text-[11px]">
-              {st.controlClosed ? '闭环控制系统' : '开环控制系统'}
+              {st.controlClosed ? '闭环控制系统（带反馈）' : '开环控制系统'}
             </span>
             <span className="px-2 py-0.5 rounded border border-slate-200 bg-white text-slate-700 text-[11px]">
-              {st.controlFeedback ? '反馈通道：已连接' : '反馈通道：未连接'}
+              {st.controlFeedback ? '已勾选反馈通道' : '未连反馈通道'}
             </span>
           </div>
-          {hc === 'gt_control_mode' && <PointerHint label="切换闭环与反馈" />}
+          {hc === 'gt_control_mode' && <PointerHint label="点这里切换/勾选" />}
         </div>
 
         <div
@@ -2605,30 +3831,36 @@ function MockSimulatorStage({
           }`}
         >
           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            {(st.controlClosed
-              ? ['给定量', '比较器', '控制器', '执行器', '被控对象', '被控量']
-              : ['给定量', '控制器', '执行器', '被控对象', '被控量']
-            ).map((slot, idx) => (
-              <div key={slot} className="flex items-center gap-1.5">
-                <span
-                  className={`px-2 py-1 rounded border ${
-                    st.controlSlotsReady
-                      ? 'border-teal-300 bg-teal-50 text-teal-900 font-medium'
-                      : 'border-slate-200 bg-slate-50 text-slate-600'
-                  }`}
-                >
-                  {slot}
-                </span>
-                {idx < (st.controlClosed ? 5 : 4) && (
-                  <span className="text-slate-400">→</span>
-                )}
-              </div>
-            ))}
+            {slotsList.map((slot, idx) => {
+              const isTarget = Boolean(targetSlot && slot.includes(targetSlot));
+              return (
+                <div key={slot} className="flex items-center gap-1.5">
+                  <span
+                    className={`px-2 py-1 rounded border ${
+                      isTarget
+                        ? 'border-sky-600 bg-sky-100 text-sky-950 font-bold ring-2 ring-amber-400'
+                        : st.controlSlotsReady
+                          ? 'border-teal-300 bg-teal-50 text-teal-900 font-medium'
+                          : 'border-slate-200 bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    {slot}
+                  </span>
+                  {idx < slotsList.length - 1 && (
+                    <span className="text-slate-400">→</span>
+                  )}
+                </div>
+              );
+            })}
           </div>
           {st.controlFeedback && (
-            <div className="border-t border-dashed border-sky-300 pt-2 text-[11px] text-sky-800 flex items-center justify-between">
+            <div
+              className={`border-t border-dashed border-sky-300 pt-2 text-[11px] flex items-center justify-between ${
+                targetSlot === '检测装置' ? 'text-sky-950 font-bold bg-sky-50 p-1.5 rounded' : 'text-sky-800'
+              }`}
+            >
               <span>← 检测装置（传感器）采集输出并送回比较器</span>
-              <span className="font-mono text-[10px]">FEEDBACK</span>
+              <span className="font-mono text-[10px]">反馈回路</span>
             </div>
           )}
         </div>
@@ -2642,7 +3874,7 @@ function MockSimulatorStage({
     return (
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden text-xs">
         <div className="bg-slate-50 border-b border-slate-200 px-3 py-2 font-semibold text-slate-700">
-          金工 / 木工加工与量具测绘工作台
+          金工 / 木工加工与精密测量仿真台
         </div>
         <div className="p-3 space-y-2.5 bg-white">
           {st.craftCaliperText ? (
@@ -2652,10 +3884,24 @@ function MockSimulatorStage({
               }`}
             >
               <div className="text-[11px] font-semibold text-slate-700">
-                50 分度游标卡尺读数示范（精确度 0.02 mm）
+                游标卡尺放大读数图（精确度 0.02 mm / 0.05 mm）
               </div>
               <div className="font-mono text-sm font-bold text-sky-800 tabular-nums">
                 {st.craftCaliperText}
+              </div>
+            </div>
+          ) : st.craftFocusMode === 'safety' ? (
+            <div className="p-3 rounded-lg border-2 border-sky-400 bg-sky-50/30 space-y-2">
+              <div className="text-xs font-semibold text-slate-900">
+                3. 加工安全操作规范（在实验台最下方勾选）
+              </div>
+              <div className="space-y-1 text-[11px]">
+                <div className={`px-2.5 py-1.5 rounded border ${st.craftToolsReady ? 'border-teal-400 bg-teal-50 text-teal-900 font-medium' : 'border-slate-200 bg-white text-slate-700'}`}>
+                  {st.craftToolsReady ? '☑' : '☐'} 操作台钻钻孔时必须佩戴护目镜，严禁戴手套
+                </div>
+                <div className="px-2.5 py-1.5 rounded border border-slate-200 bg-white text-slate-500">
+                  ☐ （违规选项请勿勾选）戴棉纱手套操作高速旋转台钻
+                </div>
               </div>
             </div>
           ) : (
@@ -2665,7 +3911,9 @@ function MockSimulatorStage({
                   hc === 'gt_craft_steps' ? 'ring-2 ring-sky-400 bg-sky-50/40' : ''
                 }`}
               >
-                <div className="text-[10px] font-semibold text-slate-500">已排加工工序</div>
+                <div className="text-[10px] font-semibold text-slate-500">
+                  2. 加工工艺流程图
+                </div>
                 {steps.map((s) => (
                   <div key={s} className="px-2 py-1 rounded bg-white border border-slate-200 text-[11px] text-slate-800">
                     {s}
@@ -2677,11 +3925,11 @@ function MockSimulatorStage({
                   hc === 'gt_craft_tools' ? 'ring-2 ring-sky-400 bg-sky-50/40' : ''
                 }`}
               >
-                <div className="text-[10px] font-semibold text-slate-500">工量具选配与安全规范</div>
+                <div className="text-[10px] font-semibold text-slate-500">选配工量具（每步卡片右侧下拉框）</div>
                 <div className="text-[11px] text-slate-700">
                   {st.craftToolsReady
-                    ? '已匹配：钢直尺/划针、手锯、锉刀、台钻（不戴手套）'
-                    : '待为每道工序指派专用加工工具并勾选安全规范'}
+                    ? '已选配：划针/钢直尺、手锯、锉刀、样冲与台钻'
+                    : '找到对应工序卡片 → 点击右侧「选配工具」下拉框'}
                 </div>
               </div>
             </div>

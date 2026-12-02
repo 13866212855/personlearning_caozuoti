@@ -108,9 +108,12 @@ function ExamContent() {
   const [checkingStep, setCheckingStep] = useState(false);
   const [demoModalData, setDemoModalData] = useState<{
     topic: string;
+    questionType?: ClientQuestion['type'];
     stepIndex: number;
     questionTitle: string;
     instruction: string;
+    concreteSteps?: string[];
+    pitfallTip?: string;
   } | null>(null);
 
   const [resultView, setResultView] = useState<{
@@ -960,6 +963,8 @@ function ExamContent() {
                     const guideQuery = res?.demoTopic
                       ? `/guide?topic=${encodeURIComponent(
                           res.demoTopic
+                        )}&type=${encodeURIComponent(
+                          currentQ.type
                         )}&step=${s.index}&title=${encodeURIComponent(
                           currentQ.title
                         )}&instruction=${encodeURIComponent(s.instruction)}`
@@ -1098,9 +1103,12 @@ function ExamContent() {
                                 onClick={() =>
                                   setDemoModalData({
                                     topic: res.demoTopic,
+                                    questionType: currentQ.type,
                                     stepIndex: s.index,
                                     questionTitle: currentQ.title,
                                     instruction: s.instruction,
+                                    concreteSteps: res.concreteSteps,
+                                    pitfallTip: res.pitfallTip,
                                   })
                                 }
                                 className="h-7 px-2.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 hover:bg-sky-100 font-medium flex items-center gap-1"
@@ -1152,7 +1160,11 @@ function ExamContent() {
                 <Link
                   href={`/guide?topic=${encodeURIComponent(
                     demoModalData.topic
-                  )}&step=${demoModalData.stepIndex}&title=${encodeURIComponent(
+                  )}${
+                    demoModalData.questionType
+                      ? `&type=${encodeURIComponent(demoModalData.questionType)}`
+                      : ''
+                  }&step=${demoModalData.stepIndex}&title=${encodeURIComponent(
                     demoModalData.questionTitle
                   )}&instruction=${encodeURIComponent(demoModalData.instruction)}`}
                   target="_blank"
@@ -1175,9 +1187,12 @@ function ExamContent() {
             <div className="p-4 overflow-y-auto">
               <StepGuideShowcase
                 topicId={demoModalData.topic}
+                questionType={demoModalData.questionType}
                 stepNumber={demoModalData.stepIndex}
                 questionTitle={demoModalData.questionTitle}
                 stepInstruction={demoModalData.instruction}
+                concreteSteps={demoModalData.concreteSteps}
+                pitfallTip={demoModalData.pitfallTip}
                 allowTopicSwitch={false}
               />
             </div>
