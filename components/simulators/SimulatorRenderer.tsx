@@ -61,7 +61,12 @@ function isModalTarget(
   if (!target || !wrapper) return false;
   let el: HTMLElement | null = target;
   while (el && el !== wrapper) {
-    if (window.getComputedStyle(el).position === 'fixed') return true;
+    if (
+      el instanceof Element &&
+      window.getComputedStyle(el).position === 'fixed'
+    ) {
+      return true;
+    }
     el = el.parentElement;
   }
   return false;
@@ -127,6 +132,13 @@ export default function SimulatorRenderer({
   const noop = () => {};
 
   const renderSimulator = (simOnChange: (next: SimulatorState) => void) => {
+    if (!value || typeof value !== 'object') {
+      return (
+        <div className="flex-1 flex items-center justify-center bg-white rounded-xl border border-slate-200 text-xs text-slate-500 p-6">
+          模拟器状态加载异常，请点击右上角「重置本题」恢复初始内容。
+        </div>
+      );
+    }
     const innerKey = enabled ? historyKey : undefined;
     if (type === 'word') {
       return (

@@ -109,6 +109,7 @@ export default function TeacherExamsTab({
   const [shuffle, setShuffle] = useState(false);
   const [antiCheatSwitch, setAntiCheatSwitch] = useState(true);
   const [allowLate, setAllowLate] = useState(false);
+  const [allowPracticeRedo, setAllowPracticeRedo] = useState(true);
 
   const loadExams = useCallback(async () => {
     setLoading(true);
@@ -184,6 +185,7 @@ export default function TeacherExamsTab({
     setShuffle(false);
     setAntiCheatSwitch(true);
     setAllowLate(false);
+    setAllowPracticeRedo(true);
     setWizardOpen(true);
     try {
       await loadWizardResources();
@@ -214,6 +216,7 @@ export default function TeacherExamsTab({
           shuffle: boolean;
           antiCheatSwitch: boolean;
           allowLate: boolean;
+          allowPracticeRedo?: boolean;
         };
         questions: Array<FullQuestion & { examScore: number }>;
         assignments: Array<{ targetType: 'class' | 'student'; targetId: string }>;
@@ -231,6 +234,7 @@ export default function TeacherExamsTab({
       setShuffle(detail.exam.shuffle);
       setAntiCheatSwitch(detail.exam.antiCheatSwitch);
       setAllowLate(detail.exam.allowLate);
+      setAllowPracticeRedo(detail.exam.allowPracticeRedo ?? true);
       setSelectedQs(
         detail.questions.map((q) => ({
           questionId: q.id,
@@ -411,6 +415,7 @@ export default function TeacherExamsTab({
         shuffle,
         antiCheatSwitch,
         allowLate,
+        allowPracticeRedo,
         publishNow,
         questions: selectedQs.map((q) => ({
           questionId: q.questionId,
@@ -438,6 +443,25 @@ export default function TeacherExamsTab({
       setErr(e instanceof Error ? e.message : '保存考试失败');
     } finally {
       setSavingWizard(false);
+    }
+  };
+
+  const handleTogglePracticeRedo = async (exam: TeacherExamSummary) => {
+    setErr('');
+    const nextVal = !(exam.allowPracticeRedo ?? true);
+    try {
+      await portalFetch(`/api/teacher/exams/${exam.id}/practice-redo`, {
+        method: 'PATCH',
+        body: JSON.stringify({ allowPracticeRedo: nextVal }),
+      });
+      setMsg(
+        nextVal
+          ? `已开启「${exam.title}」交卷后重做原题练习`
+          : `已关闭「${exam.title}」交卷后重做原题练习`
+      );
+      void loadExams();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '更新设置失败');
     }
   };
 
@@ -654,6 +678,22 @@ export default function TeacherExamsTab({
                           >
                             <BarChart3 className="w-3 h-3" />
                             <span>成绩与学情</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleTogglePracticeRedo(ex)}
+                            className={`hover:underline inline-flex items-center gap-0.5 ${
+                              (ex.allowPracticeRedo ?? true)
+                                ? 'text-teal-700'
+                                : 'text-slate-500'
+                            }`}
+                            title="点击切换学生交卷后是否可不限次数重做原题练习（不影响正式考绩）"
+                          >
+                            <span>
+                              {(ex.allowPracticeRedo ?? true)
+                                ? '重做已开'
+                                : '重做已关'}
+                            </span>
                           </button>
                           <button
                             type="button"
@@ -1211,6 +1251,17 @@ export default function TeacherExamsTab({
                         onChange={(e) => setAllowLate(e.target.checked)}
                       />
                       <span>允许超过截止时间后补交（标记为迟交）</span>
+                    </label>
+                    <label className="flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={allowPracticeRedo}
+                        onChange={(e) => setAllowPracticeRedo(e.target.checked)}
+                      />
+                      <span>
+                        允许交卷后重做原题练习（学生交卷后可不限次数重做巩固，不改变正式考试成绩）
+                      </span>
                     </label>
                   </div>
                 </div>

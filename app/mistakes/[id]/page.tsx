@@ -2,10 +2,18 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Clock, Loader2, RotateCcw, Send } from 'lucide-react';
+import {
+  ArrowLeft,
+  Clock,
+  Loader2,
+  RotateCcw,
+  RotateCw,
+  Send,
+} from 'lucide-react';
 import GradingReport from '@/components/GradingReport';
 import SimulatorRenderer from '@/components/simulators/SimulatorRenderer';
 import { getPortalToken, portalFetch } from '@/lib/api';
+import { deepClone } from '@/lib/clone';
 import {
   TYPE_LABELS,
   type ClientQuestion,
@@ -69,7 +77,7 @@ export default function MistakeRedoPage() {
         setQuestion(res.question);
         const draft = readLocalDraft(questionId);
         setSimState(
-          draft || structuredClone(res.question.materials.initialState)
+          deepClone(draft || res.question.materials.initialState)
         );
         setRestoredDraft(Boolean(draft));
       } catch (e) {
@@ -110,9 +118,29 @@ export default function MistakeRedoPage() {
 
   const handleResetQuestion = () => {
     if (!question) return;
-    setSimState(structuredClone(question.materials.initialState));
+    const initial = question.materials?.initialState;
+    if (initial && typeof initial === 'object') {
+      setSimState(deepClone(initial));
+    }
+    try {
+      sessionStorage.removeItem(draftStorageKey(question.id));
+    } catch {
+      // ignore
+    }
     setRestoredDraft(false);
     setResetConfirmOpen(false);
+  };
+
+  const handleRetryAgain = () => {
+    if (!question) return;
+    setSubmitResult(null);
+    const initial = question.materials?.initialState;
+    if (initial && typeof initial === 'object') {
+      setSimState(deepClone(initial));
+    }
+    setElapsed(0);
+    setRestoredDraft(false);
+    setError('');
   };
 
   const handleSubmit = async () => {
@@ -191,7 +219,16 @@ export default function MistakeRedoPage() {
             <span>{formatTime(elapsed)}</span>
           </div>
 
-          {!submitResult && (
+          {submitResult ? (
+            <button
+              type="button"
+              onClick={handleRetryAgain}
+              className="h-9 px-4 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              <span>再练一次</span>
+            </button>
+          ) : (
             <>
               <button
                 type="button"
@@ -241,11 +278,30 @@ export default function MistakeRedoPage() {
       <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
         <aside className="w-full lg:w-[400px] xl:w-[440px] bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200 overflow-y-auto p-4 space-y-4 shrink-0">
           {submitResult ? (
-            <GradingReport
-              type={question.type}
-              result={submitResult}
-              studentAnswer={simState}
-            />
+            <div className="space-y-4">
+              <GradingReport
+                type={question.type}
+                result={submitResult}
+                studentAnswer={simState}
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleRetryAgain}
+                  className="flex-1 h-9 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  <span>再练一次</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push('/profile?tab=mistakes')}
+                  className="h-9 px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-medium"
+                >
+                  返回错题本
+                </button>
+              </div>
+            </div>
           ) : (
             <>
               <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">

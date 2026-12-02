@@ -528,13 +528,13 @@ export default function StudentExamsHomePage() {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() =>
                               router.push(`/exam?examId=${exam.id}&mode=result`)
                             }
-                            className="flex-1 h-9 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-medium flex items-center justify-center gap-1"
+                            className="flex-1 min-w-[96px] h-9 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-medium flex items-center justify-center gap-1"
                           >
                             <span>查看详情</span>
                             <ArrowRight className="w-3.5 h-3.5" />
@@ -547,9 +547,25 @@ export default function StudentExamsHomePage() {
                                 onClick={() =>
                                   router.push(`/exam?examId=${exam.id}`)
                                 }
-                                className="h-9 px-3.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-medium whitespace-nowrap"
+                                className="h-9 px-3 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-medium whitespace-nowrap"
                               >
                                 再次作答
+                              </button>
+                            )}
+
+                          {exam.canPracticeRedo !== false &&
+                            exam.allowPracticeRedo !== false && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  router.push(
+                                    `/exam?examId=${exam.id}&mode=practice`
+                                  )
+                                }
+                                className="h-9 px-3 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap"
+                              >
+                                <RotateCw className="w-3.5 h-3.5" />
+                                <span>重做原题</span>
                               </button>
                             )}
                         </div>

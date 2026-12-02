@@ -26,6 +26,19 @@ function isStudentAssignedToExam(
   );
 }
 
+function hasSubmittedExam(
+  db: ReturnType<typeof getDb>,
+  examId: string,
+  studentId: string
+): boolean {
+  const row = db
+    .prepare(
+      "SELECT 1 FROM exam_submissions WHERE exam_id = ? AND student_id = ? AND status = 'submitted' LIMIT 1"
+    )
+    .get(examId, studentId);
+  return Boolean(row);
+}
+
 function deterministicShuffle<T>(arr: T[], seedStr: string): T[] {
   const copy = [...arr];
   let seed = 0;
@@ -196,6 +209,9 @@ router.get('/', (req: AuthedRequest, res) => {
       answerVisible,
       antiCheatSwitch: Boolean(e.anti_cheat_switch),
       allowLate,
+      allowPracticeRedo: Boolean(e.allow_practice_redo ?? 1),
+      canPracticeRedo:
+        Boolean(e.allow_practice_redo ?? 1) && submittedSubs.length > 0,
       examStatus: e.status,
       canEnter,
       statusReason,
@@ -365,6 +381,7 @@ router.post('/:id/start', (req: AuthedRequest, res) => {
       antiCheatSwitch: Boolean(exam.anti_cheat_switch),
       showScoreImmediately: Boolean(exam.show_score_immediately),
       showAnswerPolicy: exam.show_answer_policy,
+      allowPracticeRedo: Boolean(exam.allow_practice_redo ?? 1),
     },
     questions,
     answers: JSON.parse(String(subRow.answers_json || '{}')),
@@ -419,11 +436,118 @@ router.put('/:id/draft', (req: AuthedRequest, res) => {
   res.json({ ok: true, savedAt: nowIso });
 });
 
+// Start a non-graded practice redo session for an exam the student has already submitted
+router.post('/:id/practice-start', (req: AuthedRequest, res) => {
+  const schema = z.object({
+    questionId: z.string().min(1).optional(),
+  });
+  const parsed = schema.safeParse(req.body || {});
+  if (!parsed.success) {
+    res.status(400).json({ error: '请求参数格式错误' });
+    return;
+  }
+
+  const db = getDb();
+  const student = req.student!;
+  const examId = String(req.params.id);
+
+  const exam = db
+    .prepare('SELECT * FROM exams WHERE id = ?')
+    .get(examId) as Record<string, unknown> | undefined;
+  if (!exam || exam.status === 'draft') {
+    res.status(404).json({ error: '考试不存在或尚未发布' });
+    return;
+  }
+
+  if (!Boolean(exam.allow_practice_redo ?? 1)) {
+    res.status(403).json({ error: '教师已关闭本场考试的交卷后重做原题练习' });
+    return;
+  }
+
+  if (!hasSubmittedExam(db, examId, student.id)) {
+    res.status(403).json({ error: '请先完成并提交一次正式作答后，再进行原题重做练习' });
+    return;
+  }
+
+  const eqRows = db
+    .prepare(
+      `SELECT eq.sort_order, eq.score as exam_score, q.*
+       FROM exam_questions eq
+       INNER JOIN questions q ON eq.question_id = q.id
+       WHERE eq.exam_id = ?
+       ORDER BY eq.sort_order ASC`
+    )
+    .all(examId) as Array<Record<string, unknown>>;
+
+  let questions = eqRows.map((r) => {
+    const q = rowToQuestion(r);
+    return {
+      id: q.id,
+      title: q.title,
+      type: q.type,
+      difficulty: q.difficulty,
+      knowledgePoints: q.knowledgePoints,
+      scenario: q.scenario,
+      totalScore: Number(r.exam_score || q.totalScore),
+      materials: q.materials,
+      steps: q.steps.map((s) => ({
+        index: s.index,
+        instruction: s.instruction,
+        score: s.score,
+      })),
+      source: q.source,
+    };
+  });
+
+  if (exam.shuffle) {
+    questions = deterministicShuffle(questions, `${examId}-${student.id}`);
+  }
+
+  if (parsed.data.questionId) {
+    questions = questions.filter((q) => q.id === parsed.data.questionId);
+    if (questions.length === 0) {
+      res.status(404).json({ error: '该题目不属于本场考试' });
+      return;
+    }
+  }
+
+  const initialAnswers: Record<string, SimulatorState> = {};
+  for (const q of questions) {
+    initialAnswers[q.id] = q.materials.initialState;
+  }
+
+  const answerVisible = canRevealAnswers(
+    String(exam.show_answer_policy),
+    String(exam.status),
+    String(exam.end_time)
+  );
+
+  res.json({
+    practiceMode: true,
+    exam: {
+      id: examId,
+      subjectId: String(exam.subject_id || 'it'),
+      title: exam.title,
+      description: exam.description,
+      duration: exam.duration,
+      endTime: exam.end_time,
+      antiCheatSwitch: false,
+      showScoreImmediately: true,
+      showAnswerPolicy: exam.show_answer_policy,
+      allowPracticeRedo: true,
+      answerVisible,
+    },
+    questions,
+    answers: initialAnswers,
+  });
+});
+
 // Live per-step check & beginner operation guidance (never leaks referenceAnswer)
 router.post('/:id/check-step', (req: AuthedRequest, res) => {
   const schema = z.object({
     questionId: z.string().min(1),
     answer: z.record(z.string(), z.unknown()),
+    practiceMode: z.boolean().optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
@@ -436,18 +560,35 @@ router.post('/:id/check-step', (req: AuthedRequest, res) => {
   const student = req.student!;
 
   const exam = db
-    .prepare('SELECT id, status FROM exams WHERE id = ?')
-    .get(examId) as { id: string; status: string } | undefined;
+    .prepare('SELECT id, status, end_time, show_answer_policy, allow_practice_redo FROM exams WHERE id = ?')
+    .get(examId) as
+    | {
+        id: string;
+        status: string;
+        end_time: string;
+        show_answer_policy: string;
+        allow_practice_redo: number | null;
+      }
+    | undefined;
   if (!exam || exam.status === 'draft') {
     res.status(404).json({ error: '考试不存在或尚未发布' });
     return;
   }
 
+  const submittedBefore = hasSubmittedExam(db, examId, student.id);
   if (
-    !isStudentAssignedToExam(db, examId, student.id, student.classId || '')
+    !isStudentAssignedToExam(db, examId, student.id, student.classId || '') &&
+    !submittedBefore
   ) {
     res.status(403).json({ error: '您不在本次考试的参与名单中' });
     return;
+  }
+
+  if (parsed.data.practiceMode) {
+    if (!Boolean(exam.allow_practice_redo ?? 1) || !submittedBefore) {
+      res.status(403).json({ error: '当前无法使用原题重做检查' });
+      return;
+    }
   }
 
   const eqRow = db
@@ -471,7 +612,7 @@ router.post('/:id/check-step', (req: AuthedRequest, res) => {
     JSON.stringify(parsed.data.answer) !==
     JSON.stringify(q.materials.initialState);
 
-  const steps = buildStepGuidance(
+  let steps = buildStepGuidance(
     q.type,
     q.steps,
     q.checkpoints,
@@ -479,11 +620,172 @@ router.post('/:id/check-step', (req: AuthedRequest, res) => {
     touched
   );
 
+  // In practice redo before answers are revealed (Option 2A), keep checkpoint pass/fail & feedback
+  // but withhold concrete step-by-step walkthrough & animation demo topics until reveal time.
+  if (parsed.data.practiceMode) {
+    const answerVisible = canRevealAnswers(
+      String(exam.show_answer_policy),
+      String(exam.status),
+      String(exam.end_time)
+    );
+    if (!answerVisible) {
+      steps = steps.map((s) => ({
+        ...s,
+        concreteSteps: [],
+        pitfallTip: '',
+        demoTopic: '',
+        demoLabel: '',
+      }));
+    }
+  }
+
   res.json({
     questionId: q.id,
     steps,
     passedCount: steps.filter((s) => s.passed).length,
     totalSteps: steps.length,
+  });
+});
+
+// Submit a practice redo attempt (saved in `submissions` with exam_id='exam-redo:<examId>', never touches `exam_submissions`)
+router.post('/:id/practice-submit', (req: AuthedRequest, res) => {
+  const schema = z.object({
+    answers: z.record(z.string(), z.record(z.string(), z.unknown())),
+    durationSeconds: z.number().int().min(0).default(0),
+    questionId: z.string().min(1).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: '提交数据格式错误' });
+    return;
+  }
+
+  const db = getDb();
+  const examId = String(req.params.id);
+  const student = req.student!;
+
+  const exam = db
+    .prepare('SELECT * FROM exams WHERE id = ?')
+    .get(examId) as Record<string, unknown> | undefined;
+  if (!exam || exam.status === 'draft') {
+    res.status(404).json({ error: '考试不存在或尚未发布' });
+    return;
+  }
+
+  if (!Boolean(exam.allow_practice_redo ?? 1)) {
+    res.status(403).json({ error: '教师已关闭本场考试的交卷后重做原题练习' });
+    return;
+  }
+
+  if (!hasSubmittedExam(db, examId, student.id)) {
+    res.status(403).json({ error: '请先完成并提交一次正式作答后，再进行原题重做练习' });
+    return;
+  }
+
+  let eqRows = db
+    .prepare(
+      `SELECT eq.score as exam_score, q.*
+       FROM exam_questions eq
+       INNER JOIN questions q ON eq.question_id = q.id
+       WHERE eq.exam_id = ?
+       ORDER BY eq.sort_order ASC`
+    )
+    .all(examId) as Array<Record<string, unknown>>;
+
+  if (parsed.data.questionId) {
+    eqRows = eqRows.filter((r) => String(r.id) === parsed.data.questionId);
+    if (eqRows.length === 0) {
+      res.status(404).json({ error: '该题目不属于本场考试' });
+      return;
+    }
+  }
+
+  const showAnswer = canRevealAnswers(
+    String(exam.show_answer_policy),
+    String(exam.status),
+    String(exam.end_time)
+  );
+
+  let autoTotal = 0;
+  let maxTotal = 0;
+  const fullDetails: Array<Record<string, unknown>> = [];
+  const nowIso = new Date().toISOString();
+  const practiceExamTag = `exam-redo:${examId}`;
+
+  const insertPractice = db.prepare(
+    `INSERT INTO submissions (
+      id, student_id, question_id, exam_id, answer_json,
+      auto_score, final_score, max_score, checkpoint_results_json,
+      hints_used_count, hint_penalty, duration_seconds,
+      teacher_comment, adjusted_by, graded_by_ai, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, '', '', ?, ?)`
+  );
+
+  const tx = db.transaction(() => {
+    for (const eq of eqRows) {
+      const q = rowToQuestion(eq);
+      const examScore = Number(eq.exam_score || q.totalScore);
+      const ans =
+        (parsed.data.answers[q.id] as unknown as SimulatorState) ||
+        q.materials.initialState;
+      const grade = gradeAnswerDeterministic(q.type, q.checkpoints, ans);
+      const scale = grade.maxScore > 0 ? examScore / grade.maxScore : 1;
+      const scaledScore = Math.round(grade.autoScore * scale * 10) / 10;
+
+      autoTotal += scaledScore;
+      maxTotal += examScore;
+
+      const subId = `redo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const perQuestionDuration = Math.max(
+        0,
+        Math.round(parsed.data.durationSeconds / Math.max(1, eqRows.length))
+      );
+      insertPractice.run(
+        subId,
+        student.id,
+        q.id,
+        practiceExamTag,
+        JSON.stringify(ans),
+        scaledScore,
+        scaledScore,
+        examScore,
+        JSON.stringify(grade.checkpointResults),
+        perQuestionDuration,
+        grade.gradedByAi ? 1 : 0,
+        nowIso
+      );
+
+      fullDetails.push({
+        questionId: q.id,
+        title: q.title,
+        type: q.type,
+        maxScore: examScore,
+        autoScore: scaledScore,
+        finalScore: scaledScore,
+        checkpointResults: grade.checkpointResults,
+        studentAnswer: ans,
+        ...(showAnswer
+          ? {
+              referenceAnswer: q.referenceAnswer,
+              analysis: q.analysis,
+              commonMistakes: q.commonMistakes,
+            }
+          : {}),
+      });
+    }
+  });
+  tx();
+
+  autoTotal = Math.round(autoTotal * 10) / 10;
+
+  res.json({
+    practiceMode: true,
+    examId,
+    showAnswerPolicy: exam.show_answer_policy,
+    answerVisible: showAnswer,
+    totalScore: autoTotal,
+    maxScore: maxTotal,
+    results: fullDetails,
   });
 });
 
@@ -631,6 +933,7 @@ router.post('/:id/submit', (req: AuthedRequest, res) => {
     examId,
     showScoreImmediately: showScore,
     showAnswerPolicy: exam.show_answer_policy,
+    allowPracticeRedo: Boolean(exam.allow_practice_redo ?? 1),
     answerVisible: showAnswer,
     totalScore: showScore ? autoTotal : null,
     maxScore: maxTotal,
@@ -726,7 +1029,9 @@ router.get('/:id/result', (req: AuthedRequest, res) => {
       status: exam.status,
       showScoreImmediately: Boolean(exam.show_score_immediately),
       showAnswerPolicy: exam.show_answer_policy,
+      allowPracticeRedo: Boolean(exam.allow_practice_redo ?? 1),
     },
+    canPracticeRedo: Boolean(exam.allow_practice_redo ?? 1) && subs.length > 0,
     scoreVisible: showScore,
     answerVisible: showAnswer,
     submission: {

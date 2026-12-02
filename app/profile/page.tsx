@@ -45,6 +45,7 @@ interface HistoryItem {
   maxScore: number;
   scoreVisible: boolean;
   answerVisible: boolean;
+  allowPracticeRedo?: boolean;
   durationSeconds: number;
   teacherComment: string;
   isLate: boolean;
@@ -213,6 +214,7 @@ function ProfileContent() {
   const openLegacyReview = async (subId: string) => {
     try {
       const res = await portalFetch<{
+        answerVisible?: boolean;
         submission: {
           id: string;
           answer: SimulatorState;
@@ -227,13 +229,14 @@ function ProfileContent() {
         question: {
           title: string;
           type: QuestionType;
-          referenceAnswer: SimulatorState;
+          referenceAnswer?: SimulatorState;
           analysis: string[];
           commonMistakes: string[];
         } | null;
       }>(`/api/profile/submissions/${subId}`);
 
       if (!res.question) return;
+      const answerVisible = res.answerVisible ?? true;
       setReviewData({
         title: res.question.title,
         type: res.question.type,
@@ -248,9 +251,10 @@ function ProfileContent() {
           maxScore: res.submission.maxScore,
           checkpointResults: res.submission.checkpointResults,
           gradedByAi: false,
+          answerVisible,
           referenceAnswer: res.question.referenceAnswer,
-          analysis: res.question.analysis,
-          commonMistakes: res.question.commonMistakes,
+          analysis: res.question.analysis || [],
+          commonMistakes: res.question.commonMistakes || [],
         },
       });
     } catch {
@@ -648,27 +652,72 @@ function ProfileContent() {
                           <td className="py-3 px-3 tabular-nums text-slate-500">
                             {new Date(h.createdAt).toLocaleString('zh-CN')}
                           </td>
-                          <td className="py-3 px-3 text-right">
+                          <td className="py-3 px-3 text-right whitespace-nowrap space-x-3">
                             {h.kind === 'exam' ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  router.push(
-                                    `/exam?examId=${h.examId}&mode=result&submissionId=${h.id}`
-                                  )
-                                }
-                                className="text-sky-700 font-medium hover:underline"
-                              >
-                                查看考卷
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    router.push(
+                                      `/exam?examId=${h.examId}&mode=result&submissionId=${h.id}`
+                                    )
+                                  }
+                                  className="text-sky-700 font-medium hover:underline"
+                                >
+                                  查看考卷
+                                </button>
+                                {h.allowPracticeRedo !== false && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      router.push(
+                                        `/exam?examId=${h.examId}&mode=practice`
+                                      )
+                                    }
+                                    className="text-teal-700 font-medium hover:underline"
+                                  >
+                                    重做原题
+                                  </button>
+                                )}
+                              </>
                             ) : (
-                              <button
-                                type="button"
-                                onClick={() => void openLegacyReview(h.id)}
-                                className="text-sky-700 font-medium hover:underline"
-                              >
-                                回看解析
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => void openLegacyReview(h.id)}
+                                  className="text-sky-700 font-medium hover:underline"
+                                >
+                                  回看解析
+                                </button>
+                                {h.questionId &&
+                                  h.examId &&
+                                  h.examId !== 'redo-practice' &&
+                                  h.allowPracticeRedo !== false && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        router.push(
+                                          `/exam?examId=${h.examId}&mode=practice&questionId=${h.questionId}`
+                                        )
+                                      }
+                                      className="text-teal-700 font-medium hover:underline"
+                                    >
+                                      重做此题
+                                    </button>
+                                  )}
+                                {h.questionId &&
+                                  h.examId === 'redo-practice' && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        router.push(`/mistakes/${h.questionId}`)
+                                      }
+                                      className="text-teal-700 font-medium hover:underline"
+                                    >
+                                      再练一次
+                                    </button>
+                                  )}
+                              </>
                             )}
                           </td>
                         </tr>

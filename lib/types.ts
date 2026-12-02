@@ -529,7 +529,8 @@ export interface SubmitResponse {
   maxScore: number;
   checkpointResults: CheckpointResult[];
   gradedByAi: boolean;
-  referenceAnswer: SimulatorState;
+  answerVisible?: boolean;
+  referenceAnswer?: SimulatorState;
   analysis: string[];
   commonMistakes: string[];
 }
@@ -569,6 +570,8 @@ export interface StudentExamCard {
   answerVisible: boolean;
   antiCheatSwitch: boolean;
   allowLate: boolean;
+  allowPracticeRedo?: boolean;
+  canPracticeRedo?: boolean;
   examStatus: string;
   canEnter: boolean;
   statusReason: string;
@@ -625,6 +628,7 @@ export interface TeacherExamSummary {
   assignedCount: number;
   submittedCount: number;
   avgScore: number | null;
+  allowPracticeRedo?: boolean;
   createdAt: string;
 }
 

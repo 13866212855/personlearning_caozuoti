@@ -31,7 +31,7 @@ router.get('/history', (req: AuthedRequest, res) => {
   const examRows = db
     .prepare(
       `SELECT es.*, e.title as exam_title, e.end_time, e.status as exam_status,
-              e.show_score_immediately, e.show_answer_policy
+              e.show_score_immediately, e.show_answer_policy, e.allow_practice_redo
        FROM exam_submissions es
        INNER JOIN exams e ON es.exam_id = e.id
        WHERE es.student_id = ? AND es.status = 'submitted'
@@ -73,6 +73,7 @@ router.get('/history', (req: AuthedRequest, res) => {
       maxScore: r.max_score,
       scoreVisible,
       answerVisible,
+      allowPracticeRedo: Boolean(r.allow_practice_redo ?? 1),
       durationSeconds: r.duration_seconds,
       teacherComment: r.teacher_comment || '',
       isLate: Boolean(r.is_late),
@@ -81,19 +82,52 @@ router.get('/history', (req: AuthedRequest, res) => {
   }
 
   for (const r of legacyRows) {
-    const isRedo = String(r.exam_id || '') === 'redo-practice';
+    const rawExamId = String(r.exam_id || '');
+    const isRedo = rawExamId === 'redo-practice';
+    const isExamRedo = rawExamId.startsWith('exam-redo:');
+    let answerVisible = true;
+    let allowPracticeRedo = true;
+    let sourceExamId = rawExamId;
+    if (isExamRedo) {
+      sourceExamId = rawExamId.slice('exam-redo:'.length);
+      const exRow = db
+        .prepare(
+          'SELECT show_answer_policy, status, end_time, allow_practice_redo FROM exams WHERE id = ?'
+        )
+        .get(sourceExamId) as
+        | {
+            show_answer_policy: string;
+            status: string;
+            end_time: string;
+            allow_practice_redo: number | null;
+          }
+        | undefined;
+      if (exRow) {
+        answerVisible = canRevealExamAnswers(
+          exRow.show_answer_policy,
+          exRow.status,
+          exRow.end_time
+        );
+        allowPracticeRedo = Boolean(exRow.allow_practice_redo ?? 1);
+      }
+    }
     unified.push({
       id: r.id,
-      kind: isRedo ? 'redo' : 'legacy_practice',
-      examId: r.exam_id || '',
+      kind: isRedo || isExamRedo ? 'redo' : 'legacy_practice',
+      examId: sourceExamId,
       questionId: r.question_id,
       title: r.question_title || '已删除题目',
-      sourceLabel: isRedo ? '错题重做' : '自由练习（历史）',
+      sourceLabel: isExamRedo
+        ? '原题重做'
+        : isRedo
+          ? '错题重做'
+          : '自由练习（历史）',
       questionType: r.question_type || 'word',
       finalScore: r.final_score,
       maxScore: r.max_score,
       scoreVisible: true,
-      answerVisible: true,
+      answerVisible,
+      allowPracticeRedo,
       durationSeconds: r.duration_seconds,
       teacherComment: r.teacher_comment || '',
       isLate: false,
@@ -130,9 +164,46 @@ router.get('/submissions/:id', (req: AuthedRequest, res) => {
   const qRow = db
     .prepare('SELECT * FROM questions WHERE id = ?')
     .get(sub.question_id) as Record<string, unknown> | undefined;
-  const question = qRow ? rowToQuestion(qRow) : null;
+  const fullQ = qRow ? rowToQuestion(qRow) : null;
+
+  let answerVisible = true;
+  const rawExamId = String(sub.exam_id || '');
+  if (rawExamId.startsWith('exam-redo:')) {
+    const sourceExamId = rawExamId.slice('exam-redo:'.length);
+    const exRow = db
+      .prepare('SELECT show_answer_policy, status, end_time FROM exams WHERE id = ?')
+      .get(sourceExamId) as
+      | { show_answer_policy: string; status: string; end_time: string }
+      | undefined;
+    if (exRow) {
+      answerVisible = canRevealExamAnswers(
+        exRow.show_answer_policy,
+        exRow.status,
+        exRow.end_time
+      );
+    }
+  }
+
+  const question = fullQ
+    ? {
+        id: fullQ.id,
+        title: fullQ.title,
+        type: fullQ.type,
+        ...(answerVisible
+          ? {
+              referenceAnswer: fullQ.referenceAnswer,
+              analysis: fullQ.analysis,
+              commonMistakes: fullQ.commonMistakes,
+            }
+          : {
+              analysis: [],
+              commonMistakes: [],
+            }),
+      }
+    : null;
 
   res.json({
+    answerVisible,
     submission: {
       id: sub.id,
       questionId: sub.question_id,
@@ -279,14 +350,13 @@ router.get('/mistakes', (req: AuthedRequest, res) => {
   res.json({ items });
 });
 
-// Load a mistake question ONLY if it exists in student's mistake records (no open bank access)
-router.get('/mistakes/:questionId', (req: AuthedRequest, res) => {
-  const db = getDb();
-  const studentId = req.student!.id;
-  const questionId = String(req.params.questionId);
-
+function resolveMistakeAccess(
+  db: ReturnType<typeof getDb>,
+  studentId: string,
+  questionId: string
+): { foundInMistakes: boolean; allowAnswerPreview: boolean } {
   let foundInMistakes = false;
-  let allowAnswerPreview = true;
+  let allowAnswerPreview = false;
 
   const examSubs = db
     .prepare(
@@ -306,26 +376,57 @@ router.get('/mistakes/:questionId', (req: AuthedRequest, res) => {
     );
     if (hit) {
       foundInMistakes = true;
-      allowAnswerPreview = canRevealExamAnswers(
-        String(es.show_answer_policy),
-        String(es.status),
-        String(es.end_time)
-      );
-      break;
+      if (
+        canRevealExamAnswers(
+          String(es.show_answer_policy),
+          String(es.status),
+          String(es.end_time)
+        )
+      ) {
+        allowAnswerPreview = true;
+      }
     }
   }
 
-  if (!foundInMistakes) {
-    const legacy = db
-      .prepare(
-        'SELECT id FROM submissions WHERE student_id = ? AND question_id = ? AND final_score < max_score LIMIT 1'
-      )
-      .get(studentId, questionId);
-    if (legacy) {
-      foundInMistakes = true;
+  const legacy = db
+    .prepare(
+      'SELECT exam_id FROM submissions WHERE student_id = ? AND question_id = ? AND final_score < max_score'
+    )
+    .all(studentId, questionId) as Array<{ exam_id: string }>;
+  for (const l of legacy) {
+    foundInMistakes = true;
+    const eid = String(l.exam_id || '');
+    if (eid.startsWith('exam-redo:')) {
+      const exRow = db
+        .prepare('SELECT show_answer_policy, status, end_time FROM exams WHERE id = ?')
+        .get(eid.slice('exam-redo:'.length)) as
+        | { show_answer_policy: string; status: string; end_time: string }
+        | undefined;
+      if (
+        exRow &&
+        canRevealExamAnswers(exRow.show_answer_policy, exRow.status, exRow.end_time)
+      ) {
+        allowAnswerPreview = true;
+      }
+    } else if (eid !== 'redo-practice') {
       allowAnswerPreview = true;
     }
   }
+
+  return { foundInMistakes, allowAnswerPreview };
+}
+
+// Load a mistake question ONLY if it exists in student's mistake records (no open bank access)
+router.get('/mistakes/:questionId', (req: AuthedRequest, res) => {
+  const db = getDb();
+  const studentId = req.student!.id;
+  const questionId = String(req.params.questionId);
+
+  const { foundInMistakes, allowAnswerPreview } = resolveMistakeAccess(
+    db,
+    studentId,
+    questionId
+  );
 
   if (!foundInMistakes) {
     res.status(403).json({ error: '仅支持对本人错题本中的题目进行重做' });
@@ -383,6 +484,16 @@ router.post('/mistakes/:questionId/redo', (req: AuthedRequest, res) => {
 
   const db = getDb();
   const questionId = String(req.params.questionId);
+  const { foundInMistakes, allowAnswerPreview } = resolveMistakeAccess(
+    db,
+    req.student!.id,
+    questionId
+  );
+  if (!foundInMistakes) {
+    res.status(403).json({ error: '仅支持对本人错题本中的题目进行重做' });
+    return;
+  }
+
   const row = db
     .prepare('SELECT * FROM questions WHERE id = ?')
     .get(questionId) as Record<string, unknown> | undefined;
@@ -431,9 +542,17 @@ router.post('/mistakes/:questionId/redo', (req: AuthedRequest, res) => {
     maxScore: grade.maxScore,
     checkpointResults: grade.checkpointResults,
     gradedByAi: grade.gradedByAi,
-    referenceAnswer: q.referenceAnswer,
-    analysis: q.analysis,
-    commonMistakes: q.commonMistakes,
+    answerVisible: allowAnswerPreview,
+    ...(allowAnswerPreview
+      ? {
+          referenceAnswer: q.referenceAnswer,
+          analysis: q.analysis,
+          commonMistakes: q.commonMistakes,
+        }
+      : {
+          analysis: [],
+          commonMistakes: [],
+        }),
   });
 });
 

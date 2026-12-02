@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { adminFetch } from '@/lib/api';
+import { deepClone } from '@/lib/clone';
 import { SUBJECT_LABELS, SUBJECT_PACKS, getSubjectForType } from '@/lib/subjects';
 import {
   TYPE_LABELS,
@@ -216,7 +217,7 @@ export default function AdminQuestionsTab() {
   };
 
   const openEditor = (q: AdminQuestion) => {
-    setEditing(structuredClone(q));
+    setEditing(deepClone(q));
     setEditMode('visual');
     setJsonText(JSON.stringify(q, null, 2));
   };

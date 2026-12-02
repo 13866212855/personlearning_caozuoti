@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { deepClone } from '@/lib/clone';
 import { describeChange } from '@/lib/simDiff';
 import type { QuestionType, SimulatorState } from '@/lib/types';
 
@@ -85,6 +86,14 @@ export function useSimulatorHistory({
     });
   }, []);
 
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   // 每次渲染后（effect 中，而非渲染期间）：
   // 1. 为当前 historyKey 创建/复用历史栈；
   // 2. 捕获"绕过本层"的外部修改（如重置本题、载入参考答案），
@@ -102,17 +111,26 @@ export function useSimulatorHistory({
     if (st.applying) {
       st.applying = false;
     } else if (value !== st.present) {
-      st.past.push(st.present);
-      if (st.past.length > MAX_HISTORY) st.past.shift();
+      if (st.present && !jsonEqual(value, st.present)) {
+        st.past.push(st.present);
+        if (st.past.length > MAX_HISTORY) st.past.shift();
+        st.future = [];
+        st.lastKey = null;
+        st.lastAt = 0;
+        mutated = true;
+      }
       st.present = value;
-      st.future = [];
-      st.lastKey = null;
-      st.lastAt = 0;
-      mutated = true;
     }
     if (keyChanged || mutated) {
-      // 微任务中同步按钮可用性，避免在 effect 内同步 setState
-      queueMicrotask(() => syncFlags(st));
+      // 微任务中同步按钮可用性，避免在 effect 内同步 setState，并兼容旧浏览器
+      const flush = () => {
+        if (mountedRef.current) syncFlags(st);
+      };
+      if (typeof queueMicrotask === 'function') {
+        queueMicrotask(flush);
+      } else {
+        Promise.resolve().then(flush);
+      }
     }
   });
 
@@ -158,7 +176,7 @@ export function useSimulatorHistory({
     if (!enabled) return;
     const st = getStack();
     if (st.past.length === 0) return;
-    const prev = st.past.pop() as SimulatorState;
+    const prev = deepClone(st.past.pop() as SimulatorState);
     st.future.unshift(st.present);
     st.present = prev;
     st.lastKey = null;
@@ -173,7 +191,7 @@ export function useSimulatorHistory({
     if (!enabled) return;
     const st = getStack();
     if (st.future.length === 0) return;
-    const next = st.future.shift() as SimulatorState;
+    const next = deepClone(st.future.shift() as SimulatorState);
     st.past.push(st.present);
     if (st.past.length > MAX_HISTORY) st.past.shift();
     st.present = next;

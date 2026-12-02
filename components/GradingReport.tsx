@@ -103,54 +103,60 @@ export default function GradingReport({
       </div>
 
       {/* Compare Reference Answer */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-900">参考答案对比</h3>
-          <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg text-xs">
-            <button
-              type="button"
-              onClick={() =>
-                setCompareTab(compareTab === 'reference' ? 'none' : 'reference')
-              }
-              className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap ${
-                compareTab === 'reference'
-                  ? 'bg-white text-sky-700 shadow-sm'
-                  : 'text-slate-600'
-              }`}
-            >
-              <Eye className="w-3 h-3 inline mr-1" />
-              参考答案视图
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setCompareTab(compareTab === 'mine' ? 'none' : 'mine')
-              }
-              className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap ${
-                compareTab === 'mine'
-                  ? 'bg-white text-sky-700 shadow-sm'
-                  : 'text-slate-600'
-              }`}
-            >
-              我的作答视图
-            </button>
+      {result.answerVisible !== false && result.referenceAnswer ? (
+        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-slate-900">参考答案对比</h3>
+            <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg text-xs">
+              <button
+                type="button"
+                onClick={() =>
+                  setCompareTab(compareTab === 'reference' ? 'none' : 'reference')
+                }
+                className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap ${
+                  compareTab === 'reference'
+                    ? 'bg-white text-sky-700 shadow-sm'
+                    : 'text-slate-600'
+                }`}
+              >
+                <Eye className="w-3 h-3 inline mr-1" />
+                参考答案视图
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setCompareTab(compareTab === 'mine' ? 'none' : 'mine')
+                }
+                className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap ${
+                  compareTab === 'mine'
+                    ? 'bg-white text-sky-700 shadow-sm'
+                    : 'text-slate-600'
+                }`}
+              >
+                我的作答视图
+              </button>
+            </div>
           </div>
-        </div>
 
-        {compareTab !== 'none' && (
-          <div className="h-[360px] border border-slate-200 rounded-lg overflow-hidden">
-            <SimulatorRenderer
-              type={type}
-              value={
-                compareTab === 'reference'
-                  ? result.referenceAnswer
-                  : studentAnswer
-              }
-              readOnly
-            />
-          </div>
-        )}
-      </div>
+          {compareTab !== 'none' && (
+            <div className="h-[360px] border border-slate-200 rounded-lg overflow-hidden">
+              <SimulatorRenderer
+                type={type}
+                value={
+                  compareTab === 'reference'
+                    ? result.referenceAnswer
+                    : studentAnswer
+                }
+                readOnly
+              />
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900">
+          当前考试尚未到参考答案公布时间，暂不展示标准答案与详细解析，您可通过上方「分步得分明细」检验操作正误。
+        </div>
+      )}
 
       {/* Analysis */}
       {result.analysis.length > 0 && (

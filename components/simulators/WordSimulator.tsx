@@ -38,22 +38,63 @@ const COLOR_OPTIONS = [
   { label: '深灰', value: '#334155' },
 ];
 
+let wordEntitySeq = 0;
+function nextWordEntityId(prefix: string): string {
+  wordEntitySeq += 1;
+  return `${prefix}-${Date.now()}-${wordEntitySeq}`;
+}
+
 export default function WordSimulator({
   value,
   onChange,
   assets = [],
   readOnly = false,
 }: WordSimulatorProps) {
-  const paragraphs = value.paragraphs || [];
-  const tables = value.tables || [];
-  const images = value.images || [];
-  const pageSetup = value.pageSetup || {
-    orientation: 'portrait',
-    marginTop: 2.54,
-    marginBottom: 2.54,
-    marginLeft: 3.18,
-    marginRight: 3.18,
-  };
+  const doc: WordState =
+    value && typeof value === 'object'
+      ? value
+      : ({
+          paragraphs: [],
+          tables: [],
+          images: [],
+          headerText: '',
+          footerText: '',
+          pageSetup: {
+            orientation: 'portrait',
+            marginTop: 2.54,
+            marginBottom: 2.54,
+            marginLeft: 3.18,
+            marginRight: 3.18,
+          },
+        } as WordState);
+  const paragraphs = Array.isArray(doc.paragraphs)
+    ? doc.paragraphs.filter((p): p is WordParagraph =>
+        Boolean(p && typeof p === 'object')
+      )
+    : [];
+  const tables = Array.isArray(doc.tables)
+    ? doc.tables.filter((t) => Boolean(t && typeof t === 'object'))
+    : [];
+  const images = Array.isArray(doc.images)
+    ? doc.images.filter((i) => Boolean(i && typeof i === 'object'))
+    : [];
+  const rawPageSetup = doc.pageSetup;
+  const pageSetup = {
+    orientation:
+      rawPageSetup?.orientation === 'landscape' ? 'landscape' : 'portrait',
+    marginTop: Number.isFinite(rawPageSetup?.marginTop)
+      ? rawPageSetup.marginTop
+      : 2.54,
+    marginBottom: Number.isFinite(rawPageSetup?.marginBottom)
+      ? rawPageSetup.marginBottom
+      : 2.54,
+    marginLeft: Number.isFinite(rawPageSetup?.marginLeft)
+      ? rawPageSetup.marginLeft
+      : 3.18,
+    marginRight: Number.isFinite(rawPageSetup?.marginRight)
+      ? rawPageSetup.marginRight
+      : 3.18,
+  } as const;
 
   const [activeId, setActiveId] = useState<string>(paragraphs[0]?.id || '');
   const [showFindReplace, setShowFindReplace] = useState(false);
@@ -80,7 +121,7 @@ export default function WordSimulator({
   const updateParagraph = (id: string, patch: Partial<WordParagraph>) => {
     if (readOnly) return;
     onChange({
-      ...value,
+      ...doc,
       paragraphs: paragraphs.map((p) => (p.id === id ? { ...p, ...patch } : p)),
     });
   };
@@ -88,7 +129,7 @@ export default function WordSimulator({
   const addParagraph = () => {
     if (readOnly) return;
     const newPara: WordParagraph = {
-      id: `p-${Date.now()}`,
+      id: nextWordEntityId('p'),
       text: '新建段落内容',
       fontFamily: '宋体',
       fontSize: 12,
@@ -102,7 +143,7 @@ export default function WordSimulator({
       listType: 'none',
     };
     onChange({
-      ...value,
+      ...doc,
       paragraphs: [...paragraphs, newPara],
     });
     setActiveId(newPara.id);
@@ -111,7 +152,7 @@ export default function WordSimulator({
   const deleteParagraph = (id: string) => {
     if (readOnly || paragraphs.length <= 1) return;
     const filtered = paragraphs.filter((p) => p.id !== id);
-    onChange({ ...value, paragraphs: filtered });
+    onChange({ ...doc, paragraphs: filtered });
     if (activeId === id) {
       setActiveId(filtered[0]?.id || '');
     }
@@ -121,14 +162,15 @@ export default function WordSimulator({
     if (readOnly || !findText) return;
     let count = 0;
     const nextParagraphs = paragraphs.map((p) => {
-      if (p.text.includes(findText)) {
-        const parts = p.text.split(findText);
+      const pText = typeof p.text === 'string' ? p.text : '';
+      if (pText.includes(findText)) {
+        const parts = pText.split(findText);
         count += parts.length - 1;
         return { ...p, text: parts.join(replaceText) };
       }
       return p;
     });
-    onChange({ ...value, paragraphs: nextParagraphs });
+    onChange({ ...doc, paragraphs: nextParagraphs });
     setFindMsg(`已完成替换，共替换 ${count} 处`);
   };
 
@@ -140,8 +182,8 @@ export default function WordSimulator({
       Array.from({ length: c }, () => '')
     );
     onChange({
-      ...value,
-      tables: [...tables, { id: `tbl-${Date.now()}`, rows }],
+      ...doc,
+      tables: [...tables, { id: nextWordEntityId('tbl'), rows }],
     });
     setShowTableModal(false);
   };
@@ -154,11 +196,14 @@ export default function WordSimulator({
   ) => {
     if (readOnly) return;
     onChange({
-      ...value,
+      ...doc,
       tables: tables.map((t) => {
         if (t.id !== tableId) return t;
-        const nextRows = t.rows.map((r, ri) =>
-          ri === rowIdx ? r.map((c, ci) => (ci === colIdx ? cellText : c)) : r
+        const safeRows = Array.isArray(t.rows) ? t.rows : [];
+        const nextRows = safeRows.map((r, ri) =>
+          ri === rowIdx && Array.isArray(r)
+            ? r.map((c, ci) => (ci === colIdx ? cellText : c))
+            : r
         );
         return { ...t, rows: nextRows };
       }),
@@ -168,11 +213,11 @@ export default function WordSimulator({
   const handleInsertImage = () => {
     if (readOnly || !imgSrc.trim()) return;
     onChange({
-      ...value,
+      ...doc,
       images: [
         ...images,
         {
-          id: `img-${Date.now()}`,
+          id: nextWordEntityId('img'),
           src: imgSrc.trim(),
           alt: imgAlt.trim(),
           width: imgWidth,
@@ -499,9 +544,9 @@ export default function WordSimulator({
               <input
                 type="text"
                 readOnly={readOnly}
-                value={value.headerText || ''}
+                value={doc.headerText || ''}
                 onChange={(e) =>
-                  onChange({ ...value, headerText: e.target.value })
+                  onChange({ ...doc, headerText: e.target.value })
                 }
                 placeholder={readOnly ? '' : '点击此处编辑页眉...'}
                 className="w-full text-center text-xs text-slate-500 bg-transparent focus:outline-none focus:bg-sky-50/40 py-0.5 rounded"
@@ -511,6 +556,16 @@ export default function WordSimulator({
             {/* Paragraphs */}
             <div className="space-y-3">
               {paragraphs.map((para, idx) => {
+                const paraText = typeof para.text === 'string' ? para.text : '';
+                const fontSize =
+                  Number.isFinite(para.fontSize) && para.fontSize > 0
+                    ? para.fontSize
+                    : 12;
+                const lineHeight =
+                  Number.isFinite(para.lineHeight) && para.lineHeight > 0
+                    ? para.lineHeight
+                    : 1.0;
+                const indent = Number.isFinite(para.indent) ? para.indent : 0;
                 const isActive = para.id === activePara?.id && !readOnly;
                 const fontFamilyCss =
                   para.fontFamily === '宋体'
@@ -525,7 +580,7 @@ export default function WordSimulator({
 
                 return (
                   <div
-                    key={para.id}
+                    key={para.id || `para-${idx}`}
                     onClick={() => setActiveId(para.id)}
                     className={`group relative rounded p-1.5 transition-colors ${
                       isActive
@@ -551,24 +606,24 @@ export default function WordSimulator({
                           className="flex-1 whitespace-pre-wrap break-words"
                           style={{
                             fontFamily: fontFamilyCss,
-                            fontSize: `${para.fontSize * 1.25}px`,
-                            color: para.color,
+                            fontSize: `${fontSize * 1.25}px`,
+                            color: para.color || '#000000',
                             fontWeight: para.bold ? 700 : 400,
                             fontStyle: para.italic ? 'italic' : 'normal',
                             textDecoration: para.underline
                               ? 'underline'
                               : 'none',
-                            textAlign: para.align,
-                            lineHeight: para.lineHeight,
-                            textIndent: `${para.indent}em`,
+                            textAlign: para.align || 'left',
+                            lineHeight,
+                            textIndent: `${indent}em`,
                           }}
                         >
-                          {para.text}
+                          {paraText}
                         </p>
                       ) : (
                         <textarea
-                          rows={Math.max(1, Math.ceil(para.text.length / 40))}
-                          value={para.text}
+                          rows={Math.max(1, Math.ceil(paraText.length / 40))}
+                          value={paraText}
                           onFocus={() => setActiveId(para.id)}
                           onChange={(e) =>
                             updateParagraph(para.id, { text: e.target.value })
@@ -576,16 +631,16 @@ export default function WordSimulator({
                           className="flex-1 bg-transparent resize-none focus:outline-none"
                           style={{
                             fontFamily: fontFamilyCss,
-                            fontSize: `${para.fontSize * 1.25}px`,
-                            color: para.color,
+                            fontSize: `${fontSize * 1.25}px`,
+                            color: para.color || '#000000',
                             fontWeight: para.bold ? 700 : 400,
                             fontStyle: para.italic ? 'italic' : 'normal',
                             textDecoration: para.underline
                               ? 'underline'
                               : 'none',
-                            textAlign: para.align,
-                            lineHeight: para.lineHeight,
-                            textIndent: `${para.indent}em`,
+                            textAlign: para.align || 'left',
+                            lineHeight,
+                            textIndent: `${indent}em`,
                           }}
                         />
                       )}
@@ -619,7 +674,7 @@ export default function WordSimulator({
                           type="button"
                           onClick={() =>
                             onChange({
-                              ...value,
+                              ...doc,
                               tables: tables.filter((t) => t.id !== tbl.id),
                             })
                           }
@@ -631,19 +686,19 @@ export default function WordSimulator({
                     )}
                     <table className="w-full border-collapse border border-slate-400 text-sm">
                       <tbody>
-                        {tbl.rows.map((row, ri) => (
+                        {(Array.isArray(tbl.rows) ? tbl.rows : []).map((row, ri) => (
                           <tr key={ri}>
-                            {row.map((cell, ci) => (
+                            {(Array.isArray(row) ? row : []).map((cell, ci) => (
                               <td
                                 key={ci}
                                 className="border border-slate-400 p-1.5"
                               >
                                 {readOnly ? (
-                                  <span>{cell}</span>
+                                  <span>{cell ?? ''}</span>
                                 ) : (
                                   <input
                                     type="text"
-                                    value={cell}
+                                    value={cell ?? ''}
                                     onChange={(e) =>
                                       updateTableCell(
                                         tbl.id,
@@ -694,7 +749,7 @@ export default function WordSimulator({
                           type="button"
                           onClick={() =>
                             onChange({
-                              ...value,
+                              ...doc,
                               images: images.filter((i) => i.id !== img.id),
                             })
                           }
@@ -715,9 +770,9 @@ export default function WordSimulator({
             <input
               type="text"
               readOnly={readOnly}
-              value={value.footerText || ''}
+              value={doc.footerText || ''}
               onChange={(e) =>
-                onChange({ ...value, footerText: e.target.value })
+                onChange({ ...doc, footerText: e.target.value })
               }
               placeholder={readOnly ? '' : '点击此处编辑页脚...'}
               className="w-full text-center text-xs text-slate-500 bg-transparent focus:outline-none focus:bg-sky-50/40 py-0.5 rounded"
@@ -872,7 +927,7 @@ export default function WordSimulator({
                       type="button"
                       onClick={() =>
                         onChange({
-                          ...value,
+                          ...doc,
                           pageSetup: { ...pageSetup, orientation: o.v },
                         })
                       }
@@ -896,7 +951,7 @@ export default function WordSimulator({
                     value={pageSetup.marginTop}
                     onChange={(e) =>
                       onChange({
-                        ...value,
+                        ...doc,
                         pageSetup: {
                           ...pageSetup,
                           marginTop: Number(e.target.value),
@@ -914,7 +969,7 @@ export default function WordSimulator({
                     value={pageSetup.marginBottom}
                     onChange={(e) =>
                       onChange({
-                        ...value,
+                        ...doc,
                         pageSetup: {
                           ...pageSetup,
                           marginBottom: Number(e.target.value),
@@ -932,7 +987,7 @@ export default function WordSimulator({
                     value={pageSetup.marginLeft}
                     onChange={(e) =>
                       onChange({
-                        ...value,
+                        ...doc,
                         pageSetup: {
                           ...pageSetup,
                           marginLeft: Number(e.target.value),
@@ -950,7 +1005,7 @@ export default function WordSimulator({
                     value={pageSetup.marginRight}
                     onChange={(e) =>
                       onChange({
-                        ...value,
+                        ...doc,
                         pageSetup: {
                           ...pageSetup,
                           marginRight: Number(e.target.value),
