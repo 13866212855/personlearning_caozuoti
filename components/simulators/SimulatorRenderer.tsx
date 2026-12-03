@@ -52,6 +52,10 @@ interface SimulatorRendererProps {
    * 传入后启用撤销/重做历史层；不传或只读时保持原有直通行为。
    */
   historyKey?: string;
+  /**
+   * 显式重置计数器：每次递增会清空对应题目的历史栈并重新挂载模拟器，清除残留局部状态。
+   */
+  resetVersion?: number;
 }
 
 function isModalTarget(
@@ -79,6 +83,7 @@ export default function SimulatorRenderer({
   assets = [],
   readOnly = false,
   historyKey,
+  resetVersion = 0,
 }: SimulatorRendererProps) {
   const enabled =
     !readOnly && typeof onChange === 'function' && Boolean(historyKey);
@@ -86,6 +91,7 @@ export default function SimulatorRenderer({
     type,
     enabled,
     historyKey: historyKey || 'default',
+    resetVersion,
     value,
     onChange: onChange || (() => {}),
   });
@@ -139,7 +145,11 @@ export default function SimulatorRenderer({
         </div>
       );
     }
-    const innerKey = enabled ? historyKey : undefined;
+    const innerKey = enabled
+      ? `${historyKey}:v${resetVersion}`
+      : resetVersion > 0
+        ? `v${resetVersion}`
+        : undefined;
     if (type === 'word') {
       return (
         <WordSimulator

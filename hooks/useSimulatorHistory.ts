@@ -18,6 +18,8 @@ interface HistoryStack {
   lastAt: number;
   /** 标记本次 value 变化由本层触发（undo/redo/edit），避免被当作外部修改 */
   applying: boolean;
+  /** 重置版本号：变更时清空历史堆栈，避免残留异常状态 */
+  resetVersion: number;
 }
 
 export interface HistoryToast {
@@ -31,6 +33,8 @@ interface UseSimulatorHistoryParams {
   enabled: boolean;
   /** 每道题一个 key，切题时历史栈互相隔离并缓存 */
   historyKey: string;
+  /** 重置版本号：每次点击「重置本题」递增，用于正式清空当前题的历史堆栈 */
+  resetVersion?: number;
   value: SimulatorState;
   onChange: (next: SimulatorState) => void;
 }
@@ -39,6 +43,7 @@ export function useSimulatorHistory({
   type,
   enabled,
   historyKey,
+  resetVersion = 0,
   value,
   onChange,
 }: UseSimulatorHistoryParams) {
@@ -56,7 +61,7 @@ export function useSimulatorHistory({
 
   const getStack = useCallback((): HistoryStack => {
     let st = stacksRef.current.get(historyKey);
-    if (!st) {
+    if (!st || st.resetVersion !== resetVersion) {
       st = {
         past: [],
         present: value,
@@ -64,6 +69,7 @@ export function useSimulatorHistory({
         lastKey: null,
         lastAt: 0,
         applying: false,
+        resetVersion,
       };
       stacksRef.current.set(historyKey, st);
       // 限制缓存题数，防止长时间使用内存增长
@@ -75,7 +81,7 @@ export function useSimulatorHistory({
       }
     }
     return st;
-  }, [historyKey, value]);
+  }, [historyKey, resetVersion, value]);
 
   const syncFlags = useCallback((st: HistoryStack) => {
     setFlags((prev) => {
@@ -95,8 +101,8 @@ export function useSimulatorHistory({
   }, []);
 
   // 每次渲染后（effect 中，而非渲染期间）：
-  // 1. 为当前 historyKey 创建/复用历史栈；
-  // 2. 捕获"绕过本层"的外部修改（如重置本题、载入参考答案），
+  // 1. 为当前 historyKey 创建/复用历史栈（resetVersion 变化时重建并清空堆栈）；
+  // 2. 捕获"绕过本层"的外部修改（如载入参考答案），
   //    把修改前的状态压入历史，使这些操作同样可以被 Ctrl+Z 撤销。
   const activeKeyRef = useRef<string | null>(null);
   useEffect(() => {
@@ -104,8 +110,9 @@ export function useSimulatorHistory({
       activeKeyRef.current = null;
       return;
     }
-    const keyChanged = activeKeyRef.current !== historyKey;
-    activeKeyRef.current = historyKey;
+    const activeResetKey = `${historyKey}:${resetVersion}`;
+    const keyChanged = activeKeyRef.current !== activeResetKey;
+    activeKeyRef.current = activeResetKey;
     const st = getStack();
     let mutated = false;
     if (st.applying) {
@@ -124,7 +131,9 @@ export function useSimulatorHistory({
     if (keyChanged || mutated) {
       // 微任务中同步按钮可用性，避免在 effect 内同步 setState，并兼容旧浏览器
       const flush = () => {
-        if (mountedRef.current) syncFlags(st);
+        if (!mountedRef.current) return;
+        syncFlags(st);
+        if (keyChanged) setToast(null);
       };
       if (typeof queueMicrotask === 'function') {
         queueMicrotask(flush);

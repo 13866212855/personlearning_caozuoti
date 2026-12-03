@@ -102,6 +102,8 @@ function ExamContent() {
 
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [resetEpochByQ, setResetEpochByQ] = useState<Record<string, number>>({});
+  const [resetToast, setResetToast] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
 
   // Per-step checking & beginner guidance state
@@ -146,6 +148,7 @@ function ExamContent() {
   const switchRef = useRef(switchCount);
   const submittedOnceRef = useRef(false);
   const stepCheckDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resetToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     answersRef.current = answers;
@@ -161,6 +164,9 @@ function ExamContent() {
     return () => {
       if (stepCheckDebounceRef.current) {
         clearTimeout(stepCheckDebounceRef.current);
+      }
+      if (resetToastTimerRef.current) {
+        clearTimeout(resetToastTimerRef.current);
       }
     };
   }, []);
@@ -373,7 +379,7 @@ function ExamContent() {
   }, [examIdParam, modeParam, subIdParam, questionIdParam, router]);
 
   const saveDraft = useCallback(
-    async (silent = true) => {
+    async (silent = true, withToast = false) => {
       if (!examInfo || resultView || submittedOnceRef.current || isPracticeMode) {
         return;
       }
@@ -390,6 +396,16 @@ function ExamContent() {
         if (!silent) {
           setDraftMsg('已保存草稿');
           setTimeout(() => setDraftMsg(''), 2000);
+          if (withToast) {
+            if (resetToastTimerRef.current) {
+              clearTimeout(resetToastTimerRef.current);
+            }
+            setResetToast('已手动暂存当前作答草稿');
+            resetToastTimerRef.current = setTimeout(() => {
+              setResetToast('');
+              resetToastTimerRef.current = null;
+            }, 2500);
+          }
         }
       } catch {
         // silent autosave
@@ -563,11 +579,24 @@ function ExamContent() {
     setStepCheckByQ({});
     setTriggeredStepsByQ({});
     setActiveStepByQ({});
+    setResetEpochByQ({});
+    setResetToast('');
     setElapsedSeconds(0);
     setActiveIdx(0);
     setResultView(null);
     setError('');
   };
+
+  const showResetToast = useCallback((message: string) => {
+    if (resetToastTimerRef.current) {
+      clearTimeout(resetToastTimerRef.current);
+    }
+    setResetToast(message);
+    resetToastTimerRef.current = setTimeout(() => {
+      setResetToast('');
+      resetToastTimerRef.current = null;
+    }, 3500);
+  }, []);
 
   // Countdown + elapsed timer with auto-submit on timeout (practice mode counts elapsed up only)
   useEffect(() => {
@@ -627,6 +656,90 @@ function ExamContent() {
     window.addEventListener('pagehide', onHide);
     return () => window.removeEventListener('pagehide', onHide);
   }, [examInfo, resultView, questions.length, isPracticeMode]);
+
+  const handleSelectQuestion = useCallback(
+    (targetIdx: number) => {
+      if (targetIdx < 0 || targetIdx >= questions.length || targetIdx === activeIdx) {
+        return;
+      }
+      if (!isPracticeMode) void saveDraft(true);
+      setActiveIdx(targetIdx);
+    },
+    [questions.length, activeIdx, isPracticeMode, saveDraft]
+  );
+
+  // Global keyboard shortcuts for exam efficiency:
+  // - Esc: close active modal
+  // - Ctrl/Cmd + S: manual draft save (prevents browser Save dialog)
+  // - Ctrl/Cmd + Arrow keys: switch between questions
+  const hasDemoModal = Boolean(demoModalData);
+  const hasResultView = Boolean(resultView);
+  const questionCount = questions.length;
+  useEffect(() => {
+    if (loading || hasResultView || questionCount === 0) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
+
+      if (e.key === 'Escape') {
+        if (hasDemoModal) {
+          e.preventDefault();
+          setDemoModalData(null);
+        } else if (resetConfirmOpen) {
+          e.preventDefault();
+          setResetConfirmOpen(false);
+        } else if (confirmSubmitOpen) {
+          e.preventDefault();
+          setConfirmSubmitOpen(false);
+        }
+        return;
+      }
+
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod || e.altKey) return;
+
+      const lowerKey = e.key.toLowerCase();
+      if (!e.shiftKey && lowerKey === 's') {
+        e.preventDefault();
+        if (!isPracticeMode && !savingDraft && !submittedOnceRef.current) {
+          void saveDraft(false, true);
+        }
+        return;
+      }
+
+      if (hasDemoModal || resetConfirmOpen || confirmSubmitOpen) return;
+
+      if (!e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowUp')) {
+        e.preventDefault();
+        if (activeIdx > 0) {
+          handleSelectQuestion(activeIdx - 1);
+        }
+      } else if (
+        !e.shiftKey &&
+        (e.key === 'ArrowRight' || e.key === 'ArrowDown')
+      ) {
+        e.preventDefault();
+        if (activeIdx < questionCount - 1) {
+          handleSelectQuestion(activeIdx + 1);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    loading,
+    hasResultView,
+    questionCount,
+    hasDemoModal,
+    resetConfirmOpen,
+    confirmSubmitOpen,
+    isPracticeMode,
+    savingDraft,
+    activeIdx,
+    saveDraft,
+    handleSelectQuestion,
+  ]);
 
   // Anti-tab-switch warning (formal exam only)
   useEffect(() => {
@@ -991,22 +1104,46 @@ function ExamContent() {
     }, 750);
   };
 
-  // 重置本题：恢复初始状态。撤销历史层会把重置前的状态记入历史，
-  // 因此误点重置后仍可用 Ctrl+Z / 撤销按钮找回。
+  // 重置本题：先清理异步检查、错误信息与残留状态，再重建干净初始状态并清空历史堆栈
   const handleResetCurrentQuestion = () => {
     if (!currentQ) return;
+    // 1. 重置前置清理：中止未执行的防抖检查并清除错误提示
     if (stepCheckDebounceRef.current) {
       clearTimeout(stepCheckDebounceRef.current);
       stepCheckDebounceRef.current = null;
     }
+    setCheckingStep(false);
+    setError('');
+
     const qIdSnapshot = currentQ.id;
+    const questionNo = activeIdx + 1;
     const initial = currentQ.materials?.initialState;
-    if (initial && typeof initial === 'object') {
-      setAnswers((prev) => ({
-        ...prev,
-        [qIdSnapshot]: deepClone(initial),
-      }));
+
+    // 2. 校验并深拷贝初始题目状态，防止残留异常对象或浏览器兼容问题
+    if (!initial || typeof initial !== 'object') {
+      setResetConfirmOpen(false);
+      setError('当前题目初始素材异常，无法执行重置，请刷新页面后重试。');
+      return;
     }
+
+    let freshInitialState: SimulatorState;
+    try {
+      freshInitialState = deepClone(initial);
+    } catch {
+      setResetConfirmOpen(false);
+      setError('重置题目状态失败，请刷新页面后重试。');
+      return;
+    }
+
+    // 3. 正式恢复初始答案并递增重置版本号（触发历史堆栈清空 + 模拟器重新挂载）
+    setAnswers((prev) => ({
+      ...prev,
+      [qIdSnapshot]: freshInitialState,
+    }));
+    setResetEpochByQ((prev) => ({
+      ...prev,
+      [qIdSnapshot]: (prev[qIdSnapshot] || 0) + 1,
+    }));
     setTouchedIds((prev) => ({
       ...prev,
       [qIdSnapshot]: false,
@@ -1026,6 +1163,9 @@ function ExamContent() {
       [qIdSnapshot]: firstStepIndex,
     }));
     setResetConfirmOpen(false);
+
+    // 4. 即时 UI 反馈：提示当前题目已成功重置
+    showResetToast(`第 ${questionNo} 题已重置成功，已恢复初始题目内容`);
   };
 
   return (
@@ -1062,10 +1202,8 @@ function ExamContent() {
               <button
                 key={q.id}
                 type="button"
-                onClick={() => {
-                  if (!isPracticeMode) void saveDraft(true);
-                  setActiveIdx(idx);
-                }}
+                title={`切换到第 ${idx + 1} 题 (Ctrl + ← / →)`}
+                onClick={() => handleSelectQuestion(idx)}
                 className={`h-8 px-3 rounded-lg text-xs font-medium whitespace-nowrap flex items-center gap-1.5 transition-colors ${
                   isCurrent
                     ? 'bg-sky-600 text-white'
@@ -1094,8 +1232,9 @@ function ExamContent() {
           {!isPracticeMode && (
             <button
               type="button"
+              title="手动暂存草稿 (Ctrl + S)"
               disabled={savingDraft}
-              onClick={() => void saveDraft(false)}
+              onClick={() => void saveDraft(false, true)}
               className="h-8 px-2.5 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-medium hidden sm:flex items-center gap-1"
             >
               <Save className="w-3.5 h-3.5" />
@@ -1399,6 +1538,12 @@ function ExamContent() {
                   })}
                 </div>
               </div>
+
+              <div className="text-[11px] text-slate-400 px-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>快捷键：Ctrl + 方向键 切换题目</span>
+                {!isPracticeMode && <span>Ctrl + S 手动暂存</span>}
+                <span>Esc 关闭弹窗</span>
+              </div>
             </aside>
 
             <section className="flex-1 p-3 sm:p-4 overflow-hidden flex flex-col min-h-[420px]">
@@ -1408,6 +1553,7 @@ function ExamContent() {
                 onChange={handleSimulatorChange}
                 assets={currentQ.materials.assets}
                 historyKey={currentQ.id}
+                resetVersion={resetEpochByQ[currentQ.id] || 0}
               />
             </section>
           </div>
@@ -1441,6 +1587,7 @@ function ExamContent() {
                 </Link>
                 <button
                   type="button"
+                  title="关闭弹窗 (Esc)"
                   onClick={() => setDemoModalData(null)}
                   className="h-8 px-2.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 flex items-center gap-1"
                 >
@@ -1511,7 +1658,7 @@ function ExamContent() {
               重置本题？
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              本题的模拟器内容将恢复到初始状态，当前所有修改会被清除。重置后如需找回，可使用模拟器上方的「撤销」按钮或 Ctrl+Z。
+              本题的模拟器内容、步骤检查结果及历史操作记录将被清空并恢复到初始状态，以彻底清理可能残留的异常操作。
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -1530,6 +1677,26 @@ function ExamContent() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Immediate Reset Success Toast */}
+      {resetToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-teal-700 text-white text-xs font-medium pl-3.5 pr-2 py-2 rounded-xl shadow-lg flex items-center gap-2.5"
+        >
+          <CheckCircle2 className="w-4 h-4 text-teal-200 shrink-0" />
+          <span className="whitespace-nowrap">{resetToast}</span>
+          <button
+            type="button"
+            title="关闭提示"
+            onClick={() => setResetToast('')}
+            className="p-1 rounded hover:bg-white/15 text-white/80"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
     </div>
