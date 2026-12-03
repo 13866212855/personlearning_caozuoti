@@ -193,7 +193,17 @@ export async function callChatCompletions(
 ): Promise<{ text: string; latencyMs: number }> {
   const dbCfg = getLlmConfig();
   const baseUrl = (cfgOverride?.base_url || dbCfg.base_url).replace(/\/+$/, '');
-  const apiKey = cfgOverride?.api_key || dbCfg.api_key;
+  const apiKey = (
+    cfgOverride?.api_key ||
+    dbCfg.api_key ||
+    APP_CONFIG.defaultLlm.apiKey ||
+    ''
+  ).trim();
+  if (!apiKey) {
+    throw new Error(
+      'NON_RETRYABLE:尚未配置大模型 API Key，请管理员前往「后台管理 -> 大模型配置」填写，或在服务器环境变量 LLM_API_KEY 中设置。'
+    );
+  }
   const model = cfgOverride?.text_model || dbCfg.text_model;
   const temperature = cfgOverride?.temperature ?? dbCfg.temperature;
   const maxTokens = options?.jsonMode
@@ -258,10 +268,21 @@ export async function callChatCompletions(
     );
   }
 
-  const data = (await resp.json()) as {
+  const rawBody = await resp.text().catch(() => '');
+  let data: {
     choices?: Array<{ message?: { content?: string } }>;
     error?: { message?: string };
   };
+  try {
+    data = JSON.parse(rawBody) as {
+      choices?: Array<{ message?: { content?: string } }>;
+      error?: { message?: string };
+    };
+  } catch {
+    throw new Error(
+      `大模型文本接口返回了非 JSON 格式响应：${rawBody.slice(0, 120) || '(空响应)'}`
+    );
+  }
   if (data.error?.message) {
     throw new Error(data.error.message);
   }
@@ -278,7 +299,17 @@ export async function callImageGenerations(
 ): Promise<{ localUrl: string; latencyMs: number }> {
   const dbCfg = getLlmConfig();
   const baseUrl = (cfgOverride?.base_url || dbCfg.base_url).replace(/\/+$/, '');
-  const apiKey = cfgOverride?.api_key || dbCfg.api_key;
+  const apiKey = (
+    cfgOverride?.api_key ||
+    dbCfg.api_key ||
+    APP_CONFIG.defaultLlm.apiKey ||
+    ''
+  ).trim();
+  if (!apiKey) {
+    throw new Error(
+      'NON_RETRYABLE:尚未配置大模型 API Key，请管理员前往「后台管理 -> 大模型配置」填写，或在服务器环境变量 LLM_API_KEY 中设置。'
+    );
+  }
   const model = cfgOverride?.image_model || dbCfg.image_model;
   const timeoutMs = cfgOverride?.timeout_ms ?? dbCfg.timeout_ms;
 
@@ -309,10 +340,21 @@ export async function callImageGenerations(
     );
   }
 
-  const data = (await resp.json()) as {
+  const rawBody = await resp.text().catch(() => '');
+  let data: {
     data?: Array<{ url?: string; b64_json?: string }>;
     error?: { message?: string };
   };
+  try {
+    data = JSON.parse(rawBody) as {
+      data?: Array<{ url?: string; b64_json?: string }>;
+      error?: { message?: string };
+    };
+  } catch {
+    throw new Error(
+      `大模型图片接口返回了非 JSON 格式响应：${rawBody.slice(0, 120) || '(空响应)'}`
+    );
+  }
   if (data.error?.message) {
     throw new Error(data.error.message);
   }

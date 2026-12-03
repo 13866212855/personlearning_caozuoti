@@ -1004,7 +1004,7 @@ router.post('/questions/:id/regenerate-answer', async (req: AuthedRequest, res) 
     );
     res.json({ ok: true, ...regenerated });
   } catch (err) {
-    res.status(502).json({
+    res.status(422).json({
       error: err instanceof Error ? err.message : '重新生成失败',
     });
   }

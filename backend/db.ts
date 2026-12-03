@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
 import bcrypt from 'bcryptjs';
 import { APP_CONFIG } from './config';
@@ -472,18 +473,22 @@ function runSchemaAndMigrations(db: Database.Database) {
 
 function initializeDefaults(db: Database.Database) {
   const now = new Date().toISOString();
+  const envApiKey = APP_CONFIG.defaultLlm.apiKey.trim();
+  const envApiKeyHash = envApiKey
+    ? crypto.createHash('sha256').update(envApiKey).digest('hex')
+    : '';
 
   // 1. Initialize default LLM configuration
   const llmExists = db
-    .prepare('SELECT id FROM llm_configs WHERE id = 1')
-    .get();
+    .prepare('SELECT id, api_key FROM llm_configs WHERE id = 1')
+    .get() as { id: number; api_key: string } | undefined;
   if (!llmExists) {
     db.prepare(
       `INSERT INTO llm_configs (id, base_url, api_key, text_model, image_model, temperature, max_tokens, timeout_ms, teacher_daily_ai_limit, updated_at)
        VALUES (1, ?, ?, ?, ?, ?, ?, ?, 30, ?)`
     ).run(
       APP_CONFIG.defaultLlm.baseUrl,
-      APP_CONFIG.defaultLlm.apiKey,
+      envApiKey,
       APP_CONFIG.defaultLlm.textModel,
       APP_CONFIG.defaultLlm.imageModel,
       APP_CONFIG.defaultLlm.temperature,
@@ -491,6 +496,13 @@ function initializeDefaults(db: Database.Database) {
       APP_CONFIG.defaultLlm.timeoutMs,
       now
     );
+    if (envApiKeyHash) {
+      db.prepare(
+        `INSERT INTO system_settings (key, value, updated_at)
+         VALUES ('llm_env_api_key_hash', ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+      ).run(envApiKeyHash, now);
+    }
   } else {
     db.prepare(
       `UPDATE llm_configs SET text_model = 'agnes-2.5-flash' WHERE id = 1 AND text_model = 'Agnes-2.5-flash'`
@@ -498,6 +510,21 @@ function initializeDefaults(db: Database.Database) {
     db.prepare(
       `UPDATE llm_configs SET image_model = 'agnes-image-2.1-flash' WHERE id = 1 AND image_model = 'Agnes-Image-2.1-flash'`
     ).run();
+    if (envApiKey) {
+      const appliedRow = db
+        .prepare("SELECT value FROM system_settings WHERE key = 'llm_env_api_key_hash'")
+        .get() as { value: string } | undefined;
+      if (!llmExists.api_key.trim() || appliedRow?.value !== envApiKeyHash) {
+        db.prepare(
+          'UPDATE llm_configs SET api_key = ?, updated_at = ? WHERE id = 1'
+        ).run(envApiKey, now);
+        db.prepare(
+          `INSERT INTO system_settings (key, value, updated_at)
+           VALUES ('llm_env_api_key_hash', ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+        ).run(envApiKeyHash, now);
+      }
+    }
   }
 
   // 2. Ensure default super_admin, teacher, default class, and demo student exist

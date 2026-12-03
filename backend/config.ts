@@ -31,9 +31,7 @@ export const APP_CONFIG = {
   },
   defaultLlm: {
     baseUrl: process.env.LLM_BASE_URL || 'https://apihub.agnes-ai.com/v1',
-    apiKey:
-      process.env.LLM_API_KEY ||
-      'sk-vWM7RHG5n7bljBNi3GgHfygxqiKlUYrPWZLLSUByIGm4BiM9',
+    apiKey: (process.env.LLM_API_KEY || '').trim(),
     textModel: process.env.LLM_TEXT_MODEL || 'agnes-2.5-flash',
     imageModel: process.env.LLM_IMAGE_MODEL || 'agnes-image-2.1-flash',
     temperature: 0.4,

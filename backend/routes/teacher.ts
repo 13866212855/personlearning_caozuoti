@@ -846,7 +846,7 @@ router.post('/questions/ai-generate', async (req: AuthedRequest, res) => {
     }
 
     if (generated.length === 0) {
-      res.status(502).json({
+      res.status(422).json({
         error: errors[0] || 'AI 生成题目失败，请调整知识点或改用会考标准模板出题',
       });
       return;
@@ -2633,7 +2633,7 @@ router.post('/exams/:id/remedial-practice', async (req: AuthedRequest, res) => {
       assignedCount: parsed.data.targetStudentIds.length,
     });
   } catch (err) {
-    res.status(502).json({
+    res.status(422).json({
       error: err instanceof Error ? err.message : '生成补练任务失败',
     });
   }
