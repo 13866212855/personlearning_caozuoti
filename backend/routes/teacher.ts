@@ -70,11 +70,12 @@ function insertNotification(
   type: string,
   title: string,
   content: string,
-  link = '/'
+  link = '/',
+  examId = ''
 ) {
   db.prepare(
-    `INSERT INTO notifications (id, user_id, sender_id, type, title, content, link, is_read, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`
+    `INSERT INTO notifications (id, user_id, sender_id, type, title, content, link, exam_id, is_read, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
   ).run(
     `notif-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     userId,
@@ -83,6 +84,7 @@ function insertNotification(
     title,
     content,
     link,
+    examId,
     new Date().toISOString()
   );
 }
@@ -1137,6 +1139,219 @@ router.delete('/questions/:id', (req: AuthedRequest, res) => {
   res.json({ ok: true });
 });
 
+function normalizeQuestionSetKey(questionIds: string[]): string {
+  return Array.from(
+    new Set(questionIds.map((id) => id.trim()).filter(Boolean))
+  )
+    .sort()
+    .join('|');
+}
+
+interface ClassAssignConflict {
+  examId: string;
+  examTitle: string;
+  kind: 'class' | 'partial_students';
+  className: string;
+  studentNames: string[];
+}
+
+interface StudentAssignConflict {
+  examId: string;
+  examTitle: string;
+  via: 'student' | 'class';
+  studentName: string;
+}
+
+function findSameQuestionSetConflicts(
+  db: ReturnType<typeof getDb>,
+  teacherId: string,
+  questionIds: string[]
+): {
+  matchingExams: Array<{ id: string; title: string }>;
+  classConflicts: Record<string, ClassAssignConflict>;
+  studentConflicts: Record<string, StudentAssignConflict>;
+} {
+  const uniqueQuestionIds = Array.from(
+    new Set(questionIds.map((id) => id.trim()).filter(Boolean))
+  );
+  const classConflicts: Record<string, ClassAssignConflict> = {};
+  const studentConflicts: Record<string, StudentAssignConflict> = {};
+  if (uniqueQuestionIds.length === 0) {
+    return { matchingExams: [], classConflicts, studentConflicts };
+  }
+
+  const targetKey = normalizeQuestionSetKey(uniqueQuestionIds);
+  const candidateExams = db
+    .prepare(
+      `SELECT DISTINCT e.id, e.title
+       FROM exams e
+       INNER JOIN exam_questions eq ON e.id = eq.exam_id
+       WHERE e.status IN ('published', 'ended')
+         AND eq.question_id = ?`
+    )
+    .all(uniqueQuestionIds[0]) as Array<{ id: string; title: string }>;
+
+  const matchingExams: Array<{ id: string; title: string }> = [];
+  if (candidateExams.length > 0) {
+    const candIds = candidateExams.map((e) => e.id);
+    const candPlaceholders = candIds.map(() => '?').join(', ');
+    const eqRows = db
+      .prepare(
+        `SELECT exam_id, question_id
+         FROM exam_questions
+         WHERE exam_id IN (${candPlaceholders})`
+      )
+      .all(...candIds) as Array<{ exam_id: string; question_id: string }>;
+    const qByExam = new Map<string, string[]>();
+    for (const r of eqRows) {
+      const list = qByExam.get(r.exam_id) || [];
+      list.push(r.question_id);
+      qByExam.set(r.exam_id, list);
+    }
+    for (const cand of candidateExams) {
+      if (normalizeQuestionSetKey(qByExam.get(cand.id) || []) === targetKey) {
+        matchingExams.push(cand);
+      }
+    }
+  }
+
+  if (matchingExams.length === 0) {
+    return { matchingExams, classConflicts, studentConflicts };
+  }
+
+  const matchIds = matchingExams.map((e) => e.id);
+  const matchPlaceholders = matchIds.map(() => '?').join(', ');
+  const titleByExamId = new Map(matchingExams.map((e) => [e.id, e.title]));
+
+  const assignRows = db
+    .prepare(
+      `SELECT exam_id, target_type, target_id
+       FROM exam_assignments
+       WHERE exam_id IN (${matchPlaceholders})`
+    )
+    .all(...matchIds) as Array<{
+    exam_id: string;
+    target_type: string;
+    target_id: string;
+  }>;
+
+  const classDirectMap = new Map<string, { examId: string; examTitle: string }>();
+  const studentDirectMap = new Map<string, { examId: string; examTitle: string }>();
+  for (const row of assignRows) {
+    const info = {
+      examId: row.exam_id,
+      examTitle: titleByExamId.get(row.exam_id) || '已发布任务',
+    };
+    if (row.target_type === 'class' && !classDirectMap.has(row.target_id)) {
+      classDirectMap.set(row.target_id, info);
+    } else if (
+      row.target_type === 'student' &&
+      !studentDirectMap.has(row.target_id)
+    ) {
+      studentDirectMap.set(row.target_id, info);
+    }
+  }
+
+  const teacherClasses = db
+    .prepare(
+      `SELECT c.id, c.name, c.grade FROM classes c WHERE ${teacherClassCondition('c')}`
+    )
+    .all(teacherId, teacherId) as Array<{
+    id: string;
+    name: string;
+    grade: string;
+  }>;
+
+  const teacherStudents = db
+    .prepare(
+      `SELECT id, real_name, username, class_id
+       FROM users
+       WHERE role = 'student' AND ${teacherStudentCondition()}`
+    )
+    .all(teacherId, teacherId) as Array<{
+    id: string;
+    real_name: string;
+    username: string;
+    class_id: string;
+  }>;
+
+  for (const stu of teacherStudents) {
+    const displayName = stu.real_name || stu.username;
+    const direct = studentDirectMap.get(stu.id);
+    if (direct) {
+      studentConflicts[stu.id] = {
+        examId: direct.examId,
+        examTitle: direct.examTitle,
+        via: 'student',
+        studentName: displayName,
+      };
+    } else if (stu.class_id && classDirectMap.has(stu.class_id)) {
+      const clsInfo = classDirectMap.get(stu.class_id)!;
+      studentConflicts[stu.id] = {
+        examId: clsInfo.examId,
+        examTitle: clsInfo.examTitle,
+        via: 'class',
+        studentName: displayName,
+      };
+    }
+  }
+
+  for (const cls of teacherClasses) {
+    const clsLabel = `${cls.grade || ''} ${cls.name}`.trim();
+    const direct = classDirectMap.get(cls.id);
+    if (direct) {
+      classConflicts[cls.id] = {
+        examId: direct.examId,
+        examTitle: direct.examTitle,
+        kind: 'class',
+        className: clsLabel,
+        studentNames: [],
+      };
+      continue;
+    }
+
+    const conflictedStudentsInClass = teacherStudents.filter(
+      (s) => s.class_id === cls.id && studentDirectMap.has(s.id)
+    );
+    if (conflictedStudentsInClass.length > 0) {
+      const firstInfo = studentDirectMap.get(conflictedStudentsInClass[0].id)!;
+      classConflicts[cls.id] = {
+        examId: firstInfo.examId,
+        examTitle: firstInfo.examTitle,
+        kind: 'partial_students',
+        className: clsLabel,
+        studentNames: conflictedStudentsInClass.map(
+          (s) => s.real_name || s.username
+        ),
+      };
+    }
+  }
+
+  return { matchingExams, classConflicts, studentConflicts };
+}
+
+router.post('/questions/assign-check', (req: AuthedRequest, res) => {
+  const schema = z.object({
+    questionIds: z
+      .array(z.string().trim().min(1))
+      .min(1, '请至少选择 1 道试题')
+      .max(30),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || '参数错误' });
+    return;
+  }
+
+  const db = getDb();
+  const result = findSameQuestionSetConflicts(
+    db,
+    req.teacher!.id,
+    parsed.data.questionIds
+  );
+  res.json(result);
+});
+
 router.post('/questions/assign', (req: AuthedRequest, res) => {
   const schema = z.object({
     title: z.string().trim().max(80).optional(),
@@ -1200,6 +1415,44 @@ router.post('/questions/assign', (req: AuthedRequest, res) => {
   } else if (!ownsAllStudents(db, teacherId, uniqueTargetIds)) {
     res.status(403).json({ error: '只能将试题分配给本人名下的学生' });
     return;
+  }
+
+  const { classConflicts, studentConflicts } = findSameQuestionSetConflicts(
+    db,
+    teacherId,
+    uniqueQuestionIds
+  );
+  if (d.targetType === 'class') {
+    const conflicts = uniqueTargetIds
+      .map((cid) => classConflicts[cid])
+      .filter((c): c is ClassAssignConflict => Boolean(c));
+    if (conflicts.length > 0) {
+      const details = conflicts.slice(0, 3).map((c) =>
+        c.kind === 'class'
+          ? `班级「${c.className}」（原任务：《${c.examTitle}》）`
+          : `班级「${c.className}」中已有学生 ${c.studentNames.slice(0, 3).join('、')}${c.studentNames.length > 3 ? ' 等' : ''} 分配过（原任务：《${c.examTitle}》）`
+      );
+      res.status(409).json({
+        error: `以下对象此前已分配过完全相同的题库，不能重复发布：${details.join('；')}。请取消勾选已分配对象，或前往「考试管理 → 考试与作业管理」删除原任务后再试。`,
+      });
+      return;
+    }
+  } else {
+    const conflicts = uniqueTargetIds
+      .map((sid) => studentConflicts[sid])
+      .filter((c): c is StudentAssignConflict => Boolean(c));
+    if (conflicts.length > 0) {
+      const details = conflicts
+        .slice(0, 4)
+        .map(
+          (c) =>
+            `学生「${c.studentName}」（${c.via === 'class' ? '所在班级已分配' : '已单独分配'}《${c.examTitle}》）`
+        );
+      res.status(409).json({
+        error: `以下学生此前已分配过完全相同的题库，不能重复发布：${details.join('；')}。请取消勾选已分配学生，或前往「考试管理 → 考试与作业管理」删除原任务后再试。`,
+      });
+      return;
+    }
   }
 
   const firstTitle = qMap.get(uniqueQuestionIds[0])?.title || '操作题练习';
@@ -1283,7 +1536,8 @@ router.post('/questions/assign', (req: AuthedRequest, res) => {
         'exam_published',
         `新练习任务：${examTitle}`,
         `${req.teacher!.realName}老师为您分配了「${examTitle}」（共 ${uniqueQuestionIds.length} 道操作题），可前往开始作答。`,
-        '/'
+        '/',
+        examId
       );
     }
   });
@@ -1641,7 +1895,8 @@ router.post('/exams', (req: AuthedRequest, res) => {
           'exam_published',
           `新考试发布：${d.title}`,
           `${req.teacher!.realName}发布了新考试「${d.title}」，截止时间 ${new Date(d.endTime).toLocaleString('zh-CN')}，请按时参加。`,
-          '/'
+          '/',
+          examId
         );
       }
     }
@@ -1743,7 +1998,8 @@ router.put('/exams/:id', (req: AuthedRequest, res) => {
           'exam_published',
           `新考试发布：${d.title}`,
           `${req.teacher!.realName}发布了新考试「${d.title}」，请及时作答。`,
-          '/'
+          '/',
+          examId
         );
       }
     }
@@ -1776,7 +2032,8 @@ router.post('/exams/:id/publish', (req: AuthedRequest, res) => {
       'exam_published',
       `新考试发布：${exam.title}`,
       `${req.teacher!.realName}发布了考试「${exam.title}」，请进入模拟考试页面作答。`,
-      '/'
+      '/',
+      examId
     );
   }
   res.json({ ok: true });
@@ -1904,24 +2161,116 @@ router.post('/exams/:id/copy', (req: AuthedRequest, res) => {
 router.delete('/exams/:id', (req: AuthedRequest, res) => {
   const db = getDb();
   const examId = String(req.params.id);
+  const teacherId = req.teacher!.id;
   const exam = db
-    .prepare('SELECT status FROM exams WHERE id = ? AND teacher_id = ?')
-    .get(examId, req.teacher!.id) as { status: string } | undefined;
+    .prepare(
+      'SELECT id, title, status, created_at FROM exams WHERE id = ? AND teacher_id = ?'
+    )
+    .get(examId, teacherId) as
+    | { id: string; title: string; status: string; created_at: string }
+    | undefined;
   if (!exam) {
     res.status(404).json({ error: '考试不存在' });
     return;
   }
-  if (exam.status !== 'draft') {
-    res.status(400).json({ error: '仅草稿状态的考试可以直接删除' });
-    return;
-  }
+
+  const redoExamId = `exam-redo:${examId}`;
 
   db.transaction(() => {
+    const eqRows = db
+      .prepare('SELECT question_id FROM exam_questions WHERE exam_id = ?')
+      .all(examId) as Array<{ question_id: string }>;
+    const examQuestionIds = Array.from(new Set(eqRows.map((r) => r.question_id)));
+
+    const subStudentRows = db
+      .prepare(
+        `SELECT DISTINCT student_id FROM exam_submissions WHERE exam_id = ?
+         UNION
+         SELECT DISTINCT student_id FROM submissions WHERE exam_id = ? OR exam_id = ?`
+      )
+      .all(examId, examId, redoExamId) as Array<{ student_id: string }>;
+    const affectedStudentIds = Array.from(
+      new Set(subStudentRows.map((r) => r.student_id))
+    );
+
+    // 1. Delete all student exam attempts, practice-redo records, and drafts for this exam
+    db.prepare('DELETE FROM exam_submissions WHERE exam_id = ?').run(examId);
+    db.prepare('DELETE FROM submissions WHERE exam_id = ? OR exam_id = ?').run(
+      examId,
+      redoExamId
+    );
+    db.prepare('DELETE FROM drafts WHERE exam_id = ? OR exam_id = ?').run(
+      examId,
+      redoExamId
+    );
+
+    // 2. Delete all notifications associated with this exam (both exam_id-tagged and legacy)
+    const legacyTitles = [
+      `新练习任务：${exam.title}`,
+      `新考试发布：${exam.title}`,
+      `考试未交提醒：${exam.title}`,
+      `成绩复核更新：${exam.title}`,
+    ];
+    if (exam.title.startsWith('专项补练：')) {
+      const kpPart = exam.title.slice('专项补练：'.length);
+      const kpName = kpPart.replace(/（[^（）]*）$/, '').trim();
+      if (kpName) {
+        legacyTitles.push(`教师推送专项补练：${kpName}`);
+      }
+    }
+    const titlePlaceholders = legacyTitles.map(() => '?').join(', ');
+    db.prepare(
+      `DELETE FROM notifications
+       WHERE exam_id = ?
+          OR (
+            exam_id = ''
+            AND sender_id = ?
+            AND type IN ('exam_published', 'exam_reminder', 'score_published', 'practice_assigned')
+            AND title IN (${titlePlaceholders})
+            AND created_at >= ?
+          )`
+    ).run(examId, teacherId, ...legacyTitles, exam.created_at);
+
+    // 3. Delete exam structure, assignments, and exam row itself
     db.prepare('DELETE FROM exam_questions WHERE exam_id = ?').run(examId);
     db.prepare('DELETE FROM exam_assignments WHERE exam_id = ?').run(examId);
-    db.prepare('DELETE FROM exams WHERE id = ?').run(examId);
+    db.prepare('DELETE FROM exams WHERE id = ? AND teacher_id = ?').run(
+      examId,
+      teacherId
+    );
+
+    // 4. Clean up orphaned mistake-notebook redo records ('redo-practice') if student has no other source for that question
+    if (affectedStudentIds.length > 0 && examQuestionIds.length > 0) {
+      const checkOtherExamSub = db.prepare(
+        `SELECT 1
+         FROM exam_submissions es
+         INNER JOIN exam_questions eq ON es.exam_id = eq.exam_id
+         WHERE es.student_id = ? AND eq.question_id = ? AND es.status = 'submitted'
+         LIMIT 1`
+      );
+      const checkOtherSubmission = db.prepare(
+        `SELECT 1
+         FROM submissions
+         WHERE student_id = ? AND question_id = ? AND exam_id != 'redo-practice'
+         LIMIT 1`
+      );
+      const delOrphanRedo = db.prepare(
+        "DELETE FROM submissions WHERE student_id = ? AND question_id = ? AND exam_id = 'redo-practice'"
+      );
+      for (const sid of affectedStudentIds) {
+        for (const qid of examQuestionIds) {
+          if (
+            !checkOtherExamSub.get(sid, qid) &&
+            !checkOtherSubmission.get(sid, qid)
+          ) {
+            delOrphanRedo.run(sid, qid);
+          }
+        }
+      }
+    }
   })();
-  res.json({ ok: true });
+
+  res.json({ ok: true, deletedExamId: examId, title: exam.title });
 });
 
 // ==================== 5. Grading, Analytics & Remedial Loop ====================
@@ -2114,6 +2463,7 @@ router.put('/exam-submissions/:subId/adjust', (req: AuthedRequest, res) => {
     .get(String(req.params.subId), req.teacher!.id) as
     | {
         id: string;
+        exam_id: string;
         student_id: string;
         max_score: number;
         exam_title: string;
@@ -2142,7 +2492,8 @@ router.put('/exam-submissions/:subId/adjust', (req: AuthedRequest, res) => {
     'score_published',
     `成绩复核更新：${row.exam_title}`,
     `老师对您的「${row.exam_title}」答卷进行了批阅，最终得分 ${clamped}/${row.max_score}${parsed.data.teacherComment ? `，评语：${parsed.data.teacherComment}` : ''}。`,
-    '/profile'
+    '/profile',
+    row.exam_id
   );
 
   res.json({ ok: true, finalScore: clamped });
@@ -2497,7 +2848,8 @@ router.post('/exams/:id/remind-unsubmitted', (req: AuthedRequest, res) => {
       'exam_reminder',
       `考试未交提醒：${exam.title}`,
       `${req.teacher!.realName}提醒您：您尚未提交「${exam.title}」，截止时间为 ${new Date(exam.end_time).toLocaleString('zh-CN')}，请尽快完成交卷。`,
-      '/'
+      '/',
+      examId
     );
   }
 
@@ -2622,7 +2974,8 @@ router.post('/exams/:id/remedial-practice', async (req: AuthedRequest, res) => {
           'practice_assigned',
           `教师推送专项补练：${parsed.data.knowledgePoint}`,
           `${req.teacher!.realName}为您推送了针对薄弱知识点「${parsed.data.knowledgePoint}」的补练任务，请进入「模拟考试」完成巩固。`,
-          '/'
+          '/',
+          newExamId
         );
       }
     })();

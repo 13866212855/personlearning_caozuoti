@@ -205,6 +205,7 @@ function runSchemaAndMigrations(db: Database.Database) {
       title TEXT NOT NULL,
       content TEXT NOT NULL,
       link TEXT NOT NULL DEFAULT '',
+      exam_id TEXT NOT NULL DEFAULT '',
       is_read INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
@@ -277,6 +278,9 @@ function runSchemaAndMigrations(db: Database.Database) {
   }
   if (!hasColumn(db, 'classes', 'platform_synced_at')) {
     db.exec("ALTER TABLE classes ADD COLUMN platform_synced_at TEXT NOT NULL DEFAULT ''");
+  }
+  if (!hasColumn(db, 'notifications', 'exam_id')) {
+    db.exec("ALTER TABLE notifications ADD COLUMN exam_id TEXT NOT NULL DEFAULT ''");
   }
 
   // Non-destructive migration for old exams table -> legacy_exams

@@ -510,6 +510,30 @@ export default function TeacherQuestionStudioTab() {
     'immediate' | 'after_end' | 'never'
   >('immediate');
   const [assignSubmitting, setAssignSubmitting] = useState(false);
+  const [assignError, setAssignError] = useState('');
+  const [assignClassConflicts, setAssignClassConflicts] = useState<
+    Record<
+      string,
+      {
+        examId: string;
+        examTitle: string;
+        kind: 'class' | 'partial_students';
+        className: string;
+        studentNames: string[];
+      }
+    >
+  >({});
+  const [assignStudentConflicts, setAssignStudentConflicts] = useState<
+    Record<
+      string,
+      {
+        examId: string;
+        examTitle: string;
+        via: 'student' | 'class';
+        studentName: string;
+      }
+    >
+  >({});
 
   const loadBank = useCallback(
     async (page = bankPage) => {
@@ -950,6 +974,9 @@ export default function TeacherQuestionStudioTab() {
   const openAssignModal = async (qIds: string[], sampleTitle?: string) => {
     if (qIds.length === 0) return;
     setErr('');
+    setAssignError('');
+    setAssignClassConflicts({});
+    setAssignStudentConflicts({});
     setAssignQuestionIds(qIds);
     setAssignTitle(
       qIds.length === 1 && sampleTitle
@@ -957,10 +984,11 @@ export default function TeacherQuestionStudioTab() {
         : `专项操作练习（共 ${qIds.length} 题）`
     );
     setAssignTargetType('class');
+    setAssignTargetIds([]);
     setAssignModalOpen(true);
     setAssignLoadingTargets(true);
     try {
-      const [clsRes, stuRes] = await Promise.all([
+      const [clsRes, stuRes, checkRes] = await Promise.all([
         portalFetch<{
           items: Array<{
             id: string;
@@ -977,20 +1005,53 @@ export default function TeacherQuestionStudioTab() {
             className: string;
           }>;
         }>('/api/teacher/students'),
+        portalFetch<{
+          classConflicts: Record<
+            string,
+            {
+              examId: string;
+              examTitle: string;
+              kind: 'class' | 'partial_students';
+              className: string;
+              studentNames: string[];
+            }
+          >;
+          studentConflicts: Record<
+            string,
+            {
+              examId: string;
+              examTitle: string;
+              via: 'student' | 'class';
+              studentName: string;
+            }
+          >;
+        }>('/api/teacher/questions/assign-check', {
+          method: 'POST',
+          body: JSON.stringify({ questionIds: qIds }),
+        }),
       ]);
       const clsItems = Array.isArray(clsRes?.items) ? clsRes.items : [];
       const stuItems = Array.isArray(stuRes?.items) ? stuRes.items : [];
+      const clsConflicts = checkRes?.classConflicts || {};
+      const stuConflicts = checkRes?.studentConflicts || {};
       setAssignClasses(clsItems);
       setAssignStudents(stuItems);
-      setAssignTargetIds(clsItems.map((c) => c.id));
+      setAssignClassConflicts(clsConflicts);
+      setAssignStudentConflicts(stuConflicts);
+      setAssignTargetIds(
+        clsItems.filter((c) => !clsConflicts[c.id]).map((c) => c.id)
+      );
     } catch (e) {
-      setErr(e instanceof Error ? e.message : '加载班级与学生名单失败');
+      setAssignError(e instanceof Error ? e.message : '加载班级与学生名单失败');
     } finally {
       setAssignLoadingTargets(false);
     }
   };
 
   const toggleAssignTargetId = (id: string) => {
+    if (assignTargetType === 'class' && assignClassConflicts[id]) return;
+    if (assignTargetType === 'student' && assignStudentConflicts[id]) return;
+    setAssignError('');
     setAssignTargetIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
@@ -999,10 +1060,11 @@ export default function TeacherQuestionStudioTab() {
   const handleConfirmAssign = async (e: React.FormEvent) => {
     e.preventDefault();
     if (assignTargetIds.length === 0) {
-      setErr('请至少选择 1 个班级或学生');
+      setAssignError('请至少选择 1 个未分配过该题库的班级或学生');
       return;
     }
     setAssignSubmitting(true);
+    setAssignError('');
     setErr('');
     try {
       const res = await portalFetch<{
@@ -1032,7 +1094,7 @@ export default function TeacherQuestionStudioTab() {
         }（当前覆盖 ${res.assignedStudentCount} 名已注册学生，新加入该班级的学生也会自动看到）`
       );
     } catch (e) {
-      setErr(e instanceof Error ? e.message : '分配试题失败');
+      setAssignError(e instanceof Error ? e.message : '分配试题失败');
     } finally {
       setAssignSubmitting(false);
     }
@@ -2281,6 +2343,12 @@ export default function TeacherQuestionStudioTab() {
               </button>
             </div>
 
+            {assignError && (
+              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 leading-relaxed">
+                {assignError}
+              </div>
+            )}
+
             <label className="block space-y-1">
               <span className="font-medium text-slate-700">任务 / 练习名称</span>
               <input
@@ -2303,7 +2371,12 @@ export default function TeacherQuestionStudioTab() {
                     type="button"
                     onClick={() => {
                       setAssignTargetType('class');
-                      setAssignTargetIds(assignClasses.map((c) => c.id));
+                      setAssignError('');
+                      setAssignTargetIds(
+                        assignClasses
+                          .filter((c) => !assignClassConflicts[c.id])
+                          .map((c) => c.id)
+                      );
                     }}
                     className={`px-2.5 py-1 rounded-md font-medium ${
                       assignTargetType === 'class'
@@ -2317,6 +2390,7 @@ export default function TeacherQuestionStudioTab() {
                     type="button"
                     onClick={() => {
                       setAssignTargetType('student');
+                      setAssignError('');
                       setAssignTargetIds([]);
                     }}
                     className={`px-2.5 py-1 rounded-md font-medium ${
@@ -2330,6 +2404,21 @@ export default function TeacherQuestionStudioTab() {
                 </div>
               </div>
 
+              {!assignLoadingTargets &&
+                ((assignTargetType === 'class' &&
+                  assignClasses.length > 0 &&
+                  assignClasses.every((c) => Boolean(assignClassConflicts[c.id]))) ||
+                  (assignTargetType === 'student' &&
+                    assignStudents.length > 0 &&
+                    assignStudents.every((s) =>
+                      Boolean(assignStudentConflicts[s.id])
+                    ))) && (
+                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 leading-relaxed">
+                    当前全部{assignTargetType === 'class' ? '班级' : '学生'}
+                    此前均已分配过完全相同的题库，为避免重复作答已自动禁用勾选。如需重新发布，请先到「考试管理 → 考试与作业管理」中删除原任务。
+                  </div>
+                )}
+
               <div className="max-h-44 overflow-y-auto border border-slate-200 rounded-xl p-2.5 space-y-1.5 bg-slate-50/50">
                 {assignLoadingTargets ? (
                   <div className="py-6 flex justify-center">
@@ -2341,57 +2430,101 @@ export default function TeacherQuestionStudioTab() {
                       您名下暂无班级，请先在「班级与学生」创建班级
                     </div>
                   ) : (
-                    assignClasses.map((cls) => (
-                      <label
-                        key={cls.id}
-                        className="flex items-center justify-between p-2 rounded-lg bg-white border border-slate-200 cursor-pointer hover:border-sky-300"
-                      >
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={assignTargetIds.includes(cls.id)}
-                            onChange={() => toggleAssignTargetId(cls.id)}
-                            className="rounded border-slate-300 text-sky-600"
-                          />
-                          <span className="font-medium text-slate-900">
-                            {cls.grade} {cls.name}
+                    assignClasses.map((cls) => {
+                      const conflict = assignClassConflicts[cls.id];
+                      const disabled = Boolean(conflict);
+                      return (
+                        <label
+                          key={cls.id}
+                          className={`flex items-center justify-between gap-2 p-2 rounded-lg border ${
+                            disabled
+                              ? 'bg-slate-100/80 border-slate-200 opacity-70 cursor-not-allowed'
+                              : 'bg-white border-slate-200 cursor-pointer hover:border-sky-300'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              disabled={disabled}
+                              checked={!disabled && assignTargetIds.includes(cls.id)}
+                              onChange={() => toggleAssignTargetId(cls.id)}
+                              className="rounded border-slate-300 text-sky-600 disabled:opacity-50"
+                            />
+                            <span className="font-medium text-slate-900 truncate">
+                              {cls.grade} {cls.name}
+                            </span>
+                            {conflict && (
+                              <span
+                                className="text-[11px] text-amber-700 font-medium truncate"
+                                title={
+                                  conflict.kind === 'class'
+                                    ? `已分配过相同题库：《${conflict.examTitle}》`
+                                    : `班内 ${conflict.studentNames.join('、')} 已有相同题库：《${conflict.examTitle}》`
+                                }
+                              >
+                                ·{' '}
+                                {conflict.kind === 'class'
+                                  ? `已分配过（《${conflict.examTitle}》）`
+                                  : `班内已有学生分配（可切至按学生）`}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-slate-500 tabular-nums shrink-0">
+                            {cls.studentCount} 名学生
                           </span>
-                        </div>
-                        <span className="text-[11px] text-slate-500 tabular-nums">
-                          {cls.studentCount} 名学生
-                        </span>
-                      </label>
-                    ))
+                        </label>
+                      );
+                    })
                   )
                 ) : assignStudents.length === 0 ? (
                   <div className="py-4 text-center text-slate-500">
                     名下暂无学生，按班级分配后新注册的学生也能自动看到试题
                   </div>
                 ) : (
-                  assignStudents.map((stu) => (
-                    <label
-                      key={stu.id}
-                      className="flex items-center justify-between p-2 rounded-lg bg-white border border-slate-200 cursor-pointer hover:border-sky-300"
-                    >
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={assignTargetIds.includes(stu.id)}
-                          onChange={() => toggleAssignTargetId(stu.id)}
-                          className="rounded border-slate-300 text-sky-600"
-                        />
-                        <span className="font-medium text-slate-900">
-                          {stu.realName}
+                  assignStudents.map((stu) => {
+                    const conflict = assignStudentConflicts[stu.id];
+                    const disabled = Boolean(conflict);
+                    return (
+                      <label
+                        key={stu.id}
+                        className={`flex items-center justify-between gap-2 p-2 rounded-lg border ${
+                          disabled
+                            ? 'bg-slate-100/80 border-slate-200 opacity-70 cursor-not-allowed'
+                            : 'bg-white border-slate-200 cursor-pointer hover:border-sky-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            disabled={disabled}
+                            checked={!disabled && assignTargetIds.includes(stu.id)}
+                            onChange={() => toggleAssignTargetId(stu.id)}
+                            className="rounded border-slate-300 text-sky-600 disabled:opacity-50"
+                          />
+                          <span className="font-medium text-slate-900 shrink-0">
+                            {stu.realName}
+                          </span>
+                          <span className="text-slate-400 font-mono shrink-0">
+                            ({stu.username})
+                          </span>
+                          {conflict && (
+                            <span
+                              className="text-[11px] text-amber-700 font-medium truncate"
+                              title={`${conflict.via === 'class' ? '所在班级已分配' : '已单独分配'}《${conflict.examTitle}》`}
+                            >
+                              ·{' '}
+                              {conflict.via === 'class'
+                                ? `班级已分配（《${conflict.examTitle}》）`
+                                : `已分配（《${conflict.examTitle}》）`}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-slate-500 shrink-0">
+                          {stu.className}
                         </span>
-                        <span className="text-slate-400 font-mono">
-                          ({stu.username})
-                        </span>
-                      </div>
-                      <span className="text-[11px] text-slate-500">
-                        {stu.className}
-                      </span>
-                    </label>
-                  ))
+                      </label>
+                    );
+                  })
                 )}
               </div>
             </div>
