@@ -212,6 +212,7 @@ router.get('/', (req: AuthedRequest, res) => {
       allowPracticeRedo: Boolean(e.allow_practice_redo ?? 1),
       canPracticeRedo:
         Boolean(e.allow_practice_redo ?? 1) && submittedSubs.length > 0,
+      allowStepHints: Boolean(e.allow_step_hints ?? 1),
       examStatus: e.status,
       canEnter,
       statusReason,
@@ -382,6 +383,7 @@ router.post('/:id/start', (req: AuthedRequest, res) => {
       showScoreImmediately: Boolean(exam.show_score_immediately),
       showAnswerPolicy: exam.show_answer_policy,
       allowPracticeRedo: Boolean(exam.allow_practice_redo ?? 1),
+      allowStepHints: Boolean(exam.allow_step_hints ?? 1),
     },
     questions,
     answers: JSON.parse(String(subRow.answers_json || '{}')),
@@ -535,6 +537,7 @@ router.post('/:id/practice-start', (req: AuthedRequest, res) => {
       showScoreImmediately: true,
       showAnswerPolicy: exam.show_answer_policy,
       allowPracticeRedo: true,
+      allowStepHints: Boolean(exam.allow_step_hints ?? 1),
       answerVisible,
     },
     questions,
@@ -560,7 +563,9 @@ router.post('/:id/check-step', (req: AuthedRequest, res) => {
   const student = req.student!;
 
   const exam = db
-    .prepare('SELECT id, status, end_time, show_answer_policy, allow_practice_redo FROM exams WHERE id = ?')
+    .prepare(
+      'SELECT id, status, end_time, show_answer_policy, allow_practice_redo, allow_step_hints FROM exams WHERE id = ?'
+    )
     .get(examId) as
     | {
         id: string;
@@ -568,6 +573,7 @@ router.post('/:id/check-step', (req: AuthedRequest, res) => {
         end_time: string;
         show_answer_policy: string;
         allow_practice_redo: number | null;
+        allow_step_hints: number | null;
       }
     | undefined;
   if (!exam || exam.status === 'draft') {
@@ -581,6 +587,11 @@ router.post('/:id/check-step', (req: AuthedRequest, res) => {
     !submittedBefore
   ) {
     res.status(403).json({ error: '您不在本次考试的参与名单中' });
+    return;
+  }
+
+  if (!Boolean(exam.allow_step_hints ?? 1)) {
+    res.status(403).json({ error: '教师已关闭本场考试的分步检查与操作提示' });
     return;
   }
 
@@ -1030,6 +1041,7 @@ router.get('/:id/result', (req: AuthedRequest, res) => {
       showScoreImmediately: Boolean(exam.show_score_immediately),
       showAnswerPolicy: exam.show_answer_policy,
       allowPracticeRedo: Boolean(exam.allow_practice_redo ?? 1),
+      allowStepHints: Boolean(exam.allow_step_hints ?? 1),
     },
     canPracticeRedo: Boolean(exam.allow_practice_redo ?? 1) && subs.length > 0,
     scoreVisible: showScore,

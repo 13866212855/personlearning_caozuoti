@@ -572,6 +572,7 @@ export interface StudentExamCard {
   allowLate: boolean;
   allowPracticeRedo?: boolean;
   canPracticeRedo?: boolean;
+  allowStepHints?: boolean;
   examStatus: string;
   canEnter: boolean;
   statusReason: string;
@@ -629,6 +630,7 @@ export interface TeacherExamSummary {
   submittedCount: number;
   avgScore: number | null;
   allowPracticeRedo?: boolean;
+  allowStepHints?: boolean;
   createdAt: string;
 }
 

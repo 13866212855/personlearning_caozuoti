@@ -1335,7 +1335,7 @@ router.post('/questions/assign-check', (req: AuthedRequest, res) => {
     questionIds: z
       .array(z.string().trim().min(1))
       .min(1, '请至少选择 1 道试题')
-      .max(30),
+      .max(50, '单次最多同时分配 50 道试题'),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
@@ -1358,7 +1358,7 @@ router.post('/questions/assign', (req: AuthedRequest, res) => {
     questionIds: z
       .array(z.string().trim().min(1))
       .min(1, '请至少选择 1 道试题')
-      .max(30),
+      .max(50, '单次最多同时分配 50 道试题'),
     targetType: z.enum(['class', 'student']).default('class'),
     targetIds: z
       .array(z.string().trim().min(1))
@@ -1370,6 +1370,7 @@ router.post('/questions/assign', (req: AuthedRequest, res) => {
       .default('immediate'),
     antiCheatSwitch: z.boolean().default(false),
     allowPracticeRedo: z.boolean().default(true),
+    allowStepHints: z.boolean().default(true),
     validDays: z.number().int().min(1).max(365).default(90),
   });
   const parsed = schema.safeParse(req.body);
@@ -1389,7 +1390,7 @@ router.post('/questions/assign', (req: AuthedRequest, res) => {
   const qPlaceholders = uniqueQuestionIds.map(() => '?').join(', ');
   const qRows = db
     .prepare(
-      `SELECT id, title, total_score
+      `SELECT id, title, total_score, subject_id
        FROM questions
        WHERE status = 'published'
          AND (owner_id = ? OR visibility IN ('public', 'shared'))
@@ -1399,6 +1400,7 @@ router.post('/questions/assign', (req: AuthedRequest, res) => {
     id: string;
     title: string;
     total_score: number;
+    subject_id: string;
   }>;
 
   const qMap = new Map(qRows.map((q) => [q.id, q]));
@@ -1471,18 +1473,15 @@ router.post('/questions/assign', (req: AuthedRequest, res) => {
   const examId = `exam-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   let notifiedCount = 0;
 
-  const qSubjectRows = db
-    .prepare(`SELECT id, subject_id FROM questions WHERE id IN (${qPlaceholders})`)
-    .all(...uniqueQuestionIds) as Array<{ id: string; subject_id: string }>;
-  const examSubjectId = qSubjectRows[0]?.subject_id || 'it';
+  const examSubjectId = qMap.get(uniqueQuestionIds[0])?.subject_id || 'it';
 
   const tx = db.transaction(() => {
     db.prepare(
       `INSERT INTO exams (
         id, subject_id, title, description, teacher_id, duration, start_time, end_time,
         max_attempts, score_policy, show_score_immediately, show_answer_policy,
-        shuffle, anti_cheat_switch, allow_late, allow_practice_redo, status, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'highest', 1, ?, 0, ?, 1, ?, 'published', ?, ?)`
+        shuffle, anti_cheat_switch, allow_late, allow_practice_redo, allow_step_hints, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'highest', 1, ?, 0, ?, 1, ?, ?, 'published', ?, ?)`
     ).run(
       examId,
       examSubjectId,
@@ -1496,6 +1495,7 @@ router.post('/questions/assign', (req: AuthedRequest, res) => {
       d.showAnswerPolicy,
       d.antiCheatSwitch ? 1 : 0,
       d.allowPracticeRedo ? 1 : 0,
+      d.allowStepHints ? 1 : 0,
       now,
       now
     );
@@ -1506,7 +1506,7 @@ router.post('/questions/assign', (req: AuthedRequest, res) => {
     uniqueQuestionIds.forEach((qid, idx) => {
       const qRow = qMap.get(qid)!;
       insQ.run(
-        `eq-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+        `eq-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
         examId,
         qid,
         idx + 1,
@@ -1519,7 +1519,7 @@ router.post('/questions/assign', (req: AuthedRequest, res) => {
     );
     uniqueTargetIds.forEach((tid, idx) => {
       insA.run(
-        `ea-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+        `ea-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
         examId,
         d.targetType,
         tid
@@ -1621,6 +1621,7 @@ const ExamPayloadSchema = z.object({
   antiCheatSwitch: z.boolean().default(true),
   allowLate: z.boolean().default(false),
   allowPracticeRedo: z.boolean().default(true),
+  allowStepHints: z.boolean().default(true),
   publishNow: z.boolean().default(false),
   questions: z
     .array(
@@ -1741,6 +1742,7 @@ router.get('/exams', (req: AuthedRequest, res) => {
           ? Math.round(Number(subStats.avg_score) * 10) / 10
           : null,
       allowPracticeRedo: Boolean(e.allow_practice_redo ?? 1),
+      allowStepHints: Boolean(e.allow_step_hints ?? 1),
       createdAt: e.created_at,
     };
   });
@@ -1791,6 +1793,7 @@ router.get('/exams/:id', (req: AuthedRequest, res) => {
       antiCheatSwitch: Boolean(exam.anti_cheat_switch),
       allowLate: Boolean(exam.allow_late),
       allowPracticeRedo: Boolean(exam.allow_practice_redo ?? 1),
+      allowStepHints: Boolean(exam.allow_step_hints ?? 1),
       status: exam.status,
     },
     questions: eqRows.map((r) => ({
@@ -1836,8 +1839,8 @@ router.post('/exams', (req: AuthedRequest, res) => {
       `INSERT INTO exams (
         id, subject_id, title, description, teacher_id, duration, start_time, end_time,
         max_attempts, score_policy, show_score_immediately, show_answer_policy,
-        shuffle, anti_cheat_switch, allow_late, allow_practice_redo, status, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        shuffle, anti_cheat_switch, allow_late, allow_practice_redo, allow_step_hints, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       examId,
       examSubjectId,
@@ -1855,6 +1858,7 @@ router.post('/exams', (req: AuthedRequest, res) => {
       d.antiCheatSwitch ? 1 : 0,
       d.allowLate ? 1 : 0,
       d.allowPracticeRedo ? 1 : 0,
+      d.allowStepHints ? 1 : 0,
       status,
       now,
       now
@@ -1940,7 +1944,7 @@ router.put('/exams/:id', (req: AuthedRequest, res) => {
         title = ?, description = ?, duration = ?, start_time = ?, end_time = ?,
         max_attempts = ?, score_policy = ?, show_score_immediately = ?,
         show_answer_policy = ?, shuffle = ?, anti_cheat_switch = ?, allow_late = ?,
-        allow_practice_redo = ?, status = ?, updated_at = ?
+        allow_practice_redo = ?, allow_step_hints = ?, status = ?, updated_at = ?
        WHERE id = ?`
     ).run(
       d.title,
@@ -1956,6 +1960,7 @@ router.put('/exams/:id', (req: AuthedRequest, res) => {
       d.antiCheatSwitch ? 1 : 0,
       d.allowLate ? 1 : 0,
       d.allowPracticeRedo ? 1 : 0,
+      d.allowStepHints ? 1 : 0,
       status,
       now,
       examId
@@ -2080,6 +2085,33 @@ router.patch('/exams/:id/practice-redo', (req: AuthedRequest, res) => {
   res.json({ ok: true, allowPracticeRedo: parsed.data.allowPracticeRedo });
 });
 
+router.patch('/exams/:id/step-hints', (req: AuthedRequest, res) => {
+  const schema = z.object({
+    allowStepHints: z.boolean(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: '参数错误' });
+    return;
+  }
+  const db = getDb();
+  const info = db
+    .prepare(
+      'UPDATE exams SET allow_step_hints = ?, updated_at = ? WHERE id = ? AND teacher_id = ?'
+    )
+    .run(
+      parsed.data.allowStepHints ? 1 : 0,
+      new Date().toISOString(),
+      String(req.params.id),
+      req.teacher!.id
+    );
+  if (info.changes === 0) {
+    res.status(404).json({ error: '考试不存在' });
+    return;
+  }
+  res.json({ ok: true, allowStepHints: parsed.data.allowStepHints });
+});
+
 router.post('/exams/:id/copy', (req: AuthedRequest, res) => {
   const db = getDb();
   const srcId = String(req.params.id);
@@ -2105,8 +2137,8 @@ router.post('/exams/:id/copy', (req: AuthedRequest, res) => {
       `INSERT INTO exams (
         id, subject_id, title, description, teacher_id, duration, start_time, end_time,
         max_attempts, score_policy, show_score_immediately, show_answer_policy,
-        shuffle, anti_cheat_switch, allow_late, allow_practice_redo, status, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)`
+        shuffle, anti_cheat_switch, allow_late, allow_practice_redo, allow_step_hints, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)`
     ).run(
       newId,
       String(exam.subject_id || 'it'),
@@ -2124,6 +2156,7 @@ router.post('/exams/:id/copy', (req: AuthedRequest, res) => {
       exam.anti_cheat_switch,
       exam.allow_late,
       exam.allow_practice_redo ?? 1,
+      exam.allow_step_hints ?? 1,
       now,
       now
     );

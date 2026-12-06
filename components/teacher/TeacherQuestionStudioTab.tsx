@@ -509,6 +509,8 @@ export default function TeacherQuestionStudioTab() {
   const [assignAnswerPolicy, setAssignAnswerPolicy] = useState<
     'immediate' | 'after_end' | 'never'
   >('immediate');
+  const [assignAllowStepHints, setAssignAllowStepHints] = useState(true);
+  const [assignStudentSearch, setAssignStudentSearch] = useState('');
   const [assignSubmitting, setAssignSubmitting] = useState(false);
   const [assignError, setAssignError] = useState('');
   const [assignClassConflicts, setAssignClassConflicts] = useState<
@@ -602,6 +604,7 @@ export default function TeacherQuestionStudioTab() {
     if (bankSubject) qs.set('subjectId', bankSubject);
     if (bankType) qs.set('type', bankType);
     if (bankDiff) qs.set('difficulty', bankDiff);
+    if (bankKeyword.trim()) qs.set('keyword', bankKeyword.trim());
     portalFetch<{
       items: FullQuestion[];
       total: number;
@@ -619,7 +622,7 @@ export default function TeacherQuestionStudioTab() {
     return () => {
       active = false;
     };
-  }, [subTab, scope, bankSubject, bankType, bankDiff]);
+  }, [subTab, scope, bankSubject, bankType, bankDiff, bankKeyword]);
 
   const kpCountByType = useMemo(() => {
     const counts: Record<QuestionType, number> = {
@@ -915,6 +918,7 @@ export default function TeacherQuestionStudioTab() {
   const handleDeleteBankQuestion = async (q: FullQuestion) => {
     try {
       await portalFetch(`/api/teacher/questions/${q.id}`, { method: 'DELETE' });
+      setSelectedBankIds((prev) => prev.filter((id) => id !== q.id));
       setMsg(`已删除题目「${q.title}」`);
       void loadBank(bankPage);
     } catch (e) {
@@ -949,9 +953,14 @@ export default function TeacherQuestionStudioTab() {
   };
 
   const toggleSelectBankQuestion = (id: string) => {
-    setSelectedBankIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setSelectedBankIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 50) {
+        setErr('单次最多同时勾选 50 道试题进行批量分配');
+        return prev;
+      }
+      return [...prev, id];
+    });
   };
 
   const allCurrentPageSelected =
@@ -963,25 +972,43 @@ export default function TeacherQuestionStudioTab() {
       const pageIds = new Set(bankItems.map((i) => i.id));
       setSelectedBankIds((prev) => prev.filter((id) => !pageIds.has(id)));
     } else {
-      const merged = new Set([
-        ...selectedBankIds,
-        ...bankItems.map((i) => i.id),
-      ]);
-      setSelectedBankIds(Array.from(merged));
+      const merged = Array.from(
+        new Set([...selectedBankIds, ...bankItems.map((i) => i.id)])
+      );
+      if (merged.length > 50) {
+        setErr('单次最多同时勾选 50 道试题进行批量分配，已截取前 50 题');
+        setSelectedBankIds(merged.slice(0, 50));
+      } else {
+        setSelectedBankIds(merged);
+      }
     }
   };
 
   const openAssignModal = async (qIds: string[], sampleTitle?: string) => {
-    if (qIds.length === 0) return;
+    const uniqueQIds = Array.from(new Set(qIds.map((id) => id.trim()).filter(Boolean)));
+    if (uniqueQIds.length === 0) return;
+    if (uniqueQIds.length > 50) {
+      setErr('单次最多同时分配 50 道试题，请先取消勾选部分题目');
+      return;
+    }
+    const resolvedTitle =
+      sampleTitle ||
+      (uniqueQIds.length === 1
+        ? bankItems.find((item) => item.id === uniqueQIds[0])?.title
+        : undefined);
     setErr('');
     setAssignError('');
+    setAssignClasses([]);
+    setAssignStudents([]);
     setAssignClassConflicts({});
     setAssignStudentConflicts({});
-    setAssignQuestionIds(qIds);
+    setAssignStudentSearch('');
+    setAssignAllowStepHints(true);
+    setAssignQuestionIds(uniqueQIds);
     setAssignTitle(
-      qIds.length === 1 && sampleTitle
-        ? `操作练习：${sampleTitle}`.slice(0, 60)
-        : `专项操作练习（共 ${qIds.length} 题）`
+      uniqueQIds.length === 1 && resolvedTitle
+        ? `操作练习：${resolvedTitle}`.slice(0, 60)
+        : `专项操作练习（共 ${uniqueQIds.length} 题）`
     );
     setAssignTargetType('class');
     setAssignTargetIds([]);
@@ -1027,7 +1054,7 @@ export default function TeacherQuestionStudioTab() {
           >;
         }>('/api/teacher/questions/assign-check', {
           method: 'POST',
-          body: JSON.stringify({ questionIds: qIds }),
+          body: JSON.stringify({ questionIds: uniqueQIds }),
         }),
       ]);
       const clsItems = Array.isArray(clsRes?.items) ? clsRes.items : [];
@@ -1057,12 +1084,27 @@ export default function TeacherQuestionStudioTab() {
     );
   };
 
+  useEffect(() => {
+    if (!assignModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !assignSubmitting) {
+        setAssignModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [assignModalOpen, assignSubmitting]);
+
   const handleConfirmAssign = async (e: React.FormEvent) => {
     e.preventDefault();
     if (assignTargetIds.length === 0) {
       setAssignError('请至少选择 1 个未分配过该题库的班级或学生');
       return;
     }
+    const safeDuration = Math.min(
+      300,
+      Math.max(5, Math.round(Number(assignDuration) || 40))
+    );
     setAssignSubmitting(true);
     setAssignError('');
     setErr('');
@@ -1079,10 +1121,11 @@ export default function TeacherQuestionStudioTab() {
           questionIds: assignQuestionIds,
           targetType: assignTargetType,
           targetIds: assignTargetIds,
-          duration: assignDuration,
+          duration: safeDuration,
           maxAttempts: assignMaxAttempts,
           showAnswerPolicy: assignAnswerPolicy,
           antiCheatSwitch: false,
+          allowStepHints: assignAllowStepHints,
           validDays: 90,
         }),
       });
@@ -1871,6 +1914,12 @@ export default function TeacherQuestionStudioTab() {
                 type="text"
                 value={bankKeyword}
                 onChange={(e) => setBankKeyword(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void loadBank(1);
+                  }
+                }}
                 placeholder="搜索标题/知识点"
                 className="h-8 px-2.5 border border-slate-200 rounded-lg w-40 bg-white"
               />
@@ -1889,22 +1938,25 @@ export default function TeacherQuestionStudioTab() {
             <div className="flex items-center gap-2 text-sky-900">
               <Users className="w-4 h-4 text-sky-600 shrink-0" />
               <span>
-                勾选下方任意试题后，可点击「分配给学生」直接发布到名下班级（新注册进入该班级的学生也会自动看到）。
+                勾选下方任意试题（支持跨页多选，单次最多 50 题），点击「批量分配给学生」即可组卷并发布到名下班级或指定学生。
               </span>
             </div>
-            {selectedBankIds.length > 0 && (
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-sky-800">
+            <div className="flex items-center gap-2">
+              {selectedBankIds.length > 0 && (
+                <span className="font-semibold text-sky-800 tabular-nums">
                   已选 {selectedBankIds.length} 题
                 </span>
-                <button
-                  type="button"
-                  onClick={() => void openAssignModal(selectedBankIds)}
-                  className="h-7 px-3 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-medium inline-flex items-center gap-1"
-                >
-                  <Send className="w-3 h-3" />
-                  <span>批量分配给学生</span>
-                </button>
+              )}
+              <button
+                type="button"
+                disabled={selectedBankIds.length === 0}
+                onClick={() => void openAssignModal(selectedBankIds)}
+                className="h-7 px-3 bg-sky-600 hover:bg-sky-700 disabled:bg-slate-200 disabled:text-slate-500 text-white rounded-lg font-medium inline-flex items-center gap-1 transition-colors"
+              >
+                <Send className="w-3 h-3" />
+                <span>批量分配给学生</span>
+              </button>
+              {selectedBankIds.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setSelectedBankIds([])}
@@ -1912,8 +1964,8 @@ export default function TeacherQuestionStudioTab() {
                 >
                   清空
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
@@ -2419,6 +2471,71 @@ export default function TeacherQuestionStudioTab() {
                   </div>
                 )}
 
+              {!assignLoadingTargets &&
+                ((assignTargetType === 'class' && assignClasses.length > 0) ||
+                  (assignTargetType === 'student' && assignStudents.length > 0)) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    {assignTargetType === 'student' ? (
+                      <input
+                        type="text"
+                        value={assignStudentSearch}
+                        onChange={(e) => setAssignStudentSearch(e.target.value)}
+                        placeholder="按姓名/用户名/班级筛选学生"
+                        className="h-7 px-2.5 border border-slate-200 rounded-lg bg-white w-48"
+                      />
+                    ) : (
+                      <span className="text-slate-500">
+                        已选 {assignTargetIds.length} 个班级
+                      </span>
+                    )}
+                    <div className="flex items-center gap-2">
+                      {assignTargetType === 'student' && (
+                        <span className="text-slate-500 tabular-nums">
+                          已选 {assignTargetIds.length} 人
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAssignError('');
+                          if (assignTargetType === 'class') {
+                            setAssignTargetIds(
+                              assignClasses
+                                .filter((c) => !assignClassConflicts[c.id])
+                                .map((c) => c.id)
+                            );
+                          } else {
+                            const kw = assignStudentSearch.trim().toLowerCase();
+                            const visibleAvailableIds = assignStudents
+                              .filter((s) => !assignStudentConflicts[s.id])
+                              .filter(
+                                (s) =>
+                                  !kw ||
+                                  s.realName.toLowerCase().includes(kw) ||
+                                  s.username.toLowerCase().includes(kw) ||
+                                  s.className.toLowerCase().includes(kw)
+                              )
+                              .map((s) => s.id);
+                            setAssignTargetIds((prev) =>
+                              Array.from(new Set([...prev, ...visibleAvailableIds]))
+                            );
+                          }
+                        }}
+                        className="text-sky-700 hover:underline font-medium"
+                      >
+                        全选可用
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAssignTargetIds([])}
+                        className="text-slate-500 hover:underline"
+                      >
+                        清空选择
+                      </button>
+                    </div>
+                  </div>
+                )}
+
               <div className="max-h-44 overflow-y-auto border border-slate-200 rounded-xl p-2.5 space-y-1.5 bg-slate-50/50">
                 {assignLoadingTargets ? (
                   <div className="py-6 flex justify-center">
@@ -2481,50 +2598,60 @@ export default function TeacherQuestionStudioTab() {
                     名下暂无学生，按班级分配后新注册的学生也能自动看到试题
                   </div>
                 ) : (
-                  assignStudents.map((stu) => {
-                    const conflict = assignStudentConflicts[stu.id];
-                    const disabled = Boolean(conflict);
-                    return (
-                      <label
-                        key={stu.id}
-                        className={`flex items-center justify-between gap-2 p-2 rounded-lg border ${
-                          disabled
-                            ? 'bg-slate-100/80 border-slate-200 opacity-70 cursor-not-allowed'
-                            : 'bg-white border-slate-200 cursor-pointer hover:border-sky-300'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <input
-                            type="checkbox"
-                            disabled={disabled}
-                            checked={!disabled && assignTargetIds.includes(stu.id)}
-                            onChange={() => toggleAssignTargetId(stu.id)}
-                            className="rounded border-slate-300 text-sky-600 disabled:opacity-50"
-                          />
-                          <span className="font-medium text-slate-900 shrink-0">
-                            {stu.realName}
-                          </span>
-                          <span className="text-slate-400 font-mono shrink-0">
-                            ({stu.username})
-                          </span>
-                          {conflict && (
-                            <span
-                              className="text-[11px] text-amber-700 font-medium truncate"
-                              title={`${conflict.via === 'class' ? '所在班级已分配' : '已单独分配'}《${conflict.examTitle}》`}
-                            >
-                              ·{' '}
-                              {conflict.via === 'class'
-                                ? `班级已分配（《${conflict.examTitle}》）`
-                                : `已分配（《${conflict.examTitle}》）`}
+                  assignStudents
+                    .filter((stu) => {
+                      const kw = assignStudentSearch.trim().toLowerCase();
+                      if (!kw) return true;
+                      return (
+                        stu.realName.toLowerCase().includes(kw) ||
+                        stu.username.toLowerCase().includes(kw) ||
+                        stu.className.toLowerCase().includes(kw)
+                      );
+                    })
+                    .map((stu) => {
+                      const conflict = assignStudentConflicts[stu.id];
+                      const disabled = Boolean(conflict);
+                      return (
+                        <label
+                          key={stu.id}
+                          className={`flex items-center justify-between gap-2 p-2 rounded-lg border ${
+                            disabled
+                              ? 'bg-slate-100/80 border-slate-200 opacity-70 cursor-not-allowed'
+                              : 'bg-white border-slate-200 cursor-pointer hover:border-sky-300'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              disabled={disabled}
+                              checked={!disabled && assignTargetIds.includes(stu.id)}
+                              onChange={() => toggleAssignTargetId(stu.id)}
+                              className="rounded border-slate-300 text-sky-600 disabled:opacity-50"
+                            />
+                            <span className="font-medium text-slate-900 shrink-0">
+                              {stu.realName}
                             </span>
-                          )}
-                        </div>
-                        <span className="text-[11px] text-slate-500 shrink-0">
-                          {stu.className}
-                        </span>
-                      </label>
-                    );
-                  })
+                            <span className="text-slate-400 font-mono shrink-0">
+                              ({stu.username})
+                            </span>
+                            {conflict && (
+                              <span
+                                className="text-[11px] text-amber-700 font-medium truncate"
+                                title={`${conflict.via === 'class' ? '所在班级已分配' : '已单独分配'}《${conflict.examTitle}》`}
+                              >
+                                ·{' '}
+                                {conflict.via === 'class'
+                                  ? `班级已分配（《${conflict.examTitle}》）`
+                                  : `已分配（《${conflict.examTitle}》）`}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-slate-500 shrink-0">
+                            {stu.className}
+                          </span>
+                        </label>
+                      );
+                    })
                 )}
               </div>
             </div>
@@ -2573,6 +2700,18 @@ export default function TeacherQuestionStudioTab() {
                 </select>
               </label>
             </div>
+
+            <label className="flex items-start gap-2 cursor-pointer text-[11px] text-slate-700">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={assignAllowStepHints}
+                onChange={(e) => setAssignAllowStepHints(e.target.checked)}
+              />
+              <span>
+                开启分步提示（默认开启，学生做题时可点击「完成第*步，检查并进入下一步」查看提示，后续可在「考试管理」随时切换开关）
+              </span>
+            </label>
 
             <div className="flex justify-end gap-2 pt-2">
               <button

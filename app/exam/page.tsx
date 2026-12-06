@@ -85,6 +85,7 @@ function ExamContent() {
     showScoreImmediately: boolean;
     showAnswerPolicy: 'immediate' | 'after_end' | 'never';
     allowPracticeRedo?: boolean;
+    allowStepHints?: boolean;
     answerVisible?: boolean;
   } | null>(null);
   const [canPracticeRedo, setCanPracticeRedo] = useState(true);
@@ -216,6 +217,7 @@ function ExamContent() {
                 showScoreImmediately: boolean;
                 showAnswerPolicy: 'immediate' | 'after_end' | 'never';
                 allowPracticeRedo?: boolean;
+                allowStepHints?: boolean;
               };
               canPracticeRedo?: boolean;
               scoreVisible: boolean;
@@ -276,6 +278,7 @@ function ExamContent() {
                 showScoreImmediately: boolean;
                 showAnswerPolicy: 'immediate' | 'after_end' | 'never';
                 allowPracticeRedo?: boolean;
+                allowStepHints?: boolean;
                 answerVisible?: boolean;
               };
               questions: ClientQuestion[];
@@ -321,6 +324,7 @@ function ExamContent() {
                 showScoreImmediately: boolean;
                 showAnswerPolicy: 'immediate' | 'after_end' | 'never';
                 allowPracticeRedo?: boolean;
+                allowStepHints?: boolean;
               };
               questions: ClientQuestion[];
               answers: Record<string, SimulatorState>;
@@ -427,7 +431,14 @@ function ExamContent() {
         silent?: boolean;
       }
     ) => {
-      if (!examInfo || resultView || submittedOnceRef.current) return;
+      if (
+        !examInfo ||
+        examInfo.allowStepHints === false ||
+        resultView ||
+        submittedOnceRef.current
+      ) {
+        return;
+      }
       if (!options?.silent) setCheckingStep(true);
       try {
         const res = await portalFetch<{
@@ -1059,6 +1070,8 @@ function ExamContent() {
   const currentState = currentQ ? answers[currentQ.id] : null;
   const untouchedCount = questions.filter((q) => !touchedIds[q.id]).length;
 
+  const stepHintsEnabled = examInfo?.allowStepHints !== false;
+
   const sortedSteps = currentQ
     ? [...currentQ.steps].sort((a, b) => a.index - b.index)
     : [];
@@ -1068,11 +1081,13 @@ function ExamContent() {
   const activeStep = currentQ
     ? (activeStepByQ[currentQ.id] ?? firstStepIndex)
     : 1;
-  const stepResults = currentQ ? stepCheckByQ[currentQ.id] || {} : {};
-  const triggeredSteps = currentQ ? triggeredStepsByQ[currentQ.id] || {} : {};
-  const passedStepCount = sortedSteps.filter(
-    (s) => stepResults[s.index]?.passed
-  ).length;
+  const stepResults =
+    stepHintsEnabled && currentQ ? stepCheckByQ[currentQ.id] || {} : {};
+  const triggeredSteps =
+    stepHintsEnabled && currentQ ? triggeredStepsByQ[currentQ.id] || {} : {};
+  const passedStepCount = stepHintsEnabled
+    ? sortedSteps.filter((s) => stepResults[s.index]?.passed).length
+    : 0;
 
   const handleSelectStep = (targetStepIndex: number) => {
     if (!currentQ || !currentState) return;
@@ -1081,7 +1096,7 @@ function ExamContent() {
       ...prev,
       [currentQ.id]: targetStepIndex,
     }));
-    if (targetStepIndex > prevStepIndex) {
+    if (stepHintsEnabled && targetStepIndex > prevStepIndex) {
       void checkQuestionSteps(currentQ.id, currentState, {
         revealStepIndexes: [prevStepIndex],
         silent: false,
@@ -1096,7 +1111,9 @@ function ExamContent() {
     setTouchedIds((prev) => ({ ...prev, [qIdSnapshot]: true }));
     if (stepCheckDebounceRef.current) {
       clearTimeout(stepCheckDebounceRef.current);
+      stepCheckDebounceRef.current = null;
     }
+    if (!stepHintsEnabled) return;
     stepCheckDebounceRef.current = setTimeout(() => {
       void checkQuestionSteps(qIdSnapshot, next, {
         silent: true,
@@ -1335,23 +1352,28 @@ function ExamContent() {
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-xs font-semibold text-slate-900">
-                      分步任务与实时检查
+                      {stepHintsEnabled ? '分步任务与实时检查' : '分步任务要求'}
                     </h3>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      做完一步点「完成并检查」，做错会在对应步骤给出教程与演示
+                      {stepHintsEnabled
+                        ? '做完一步点「完成并检查」，做错会在对应步骤给出教程与演示'
+                        : '本场考试未开启步骤提示，请按以下要求在右侧独立完成操作并交卷'}
                     </p>
                   </div>
                   <span className="text-[11px] font-semibold text-teal-700 tabular-nums shrink-0">
-                    已完成 {passedStepCount}/{sortedSteps.length}
+                    {stepHintsEnabled
+                      ? `已完成 ${passedStepCount}/${sortedSteps.length}`
+                      : `共 ${sortedSteps.length} 步`}
                   </span>
                 </div>
 
                 <div className="space-y-2.5">
                   {sortedSteps.map((s) => {
                     const isCurrent = activeStep === s.index;
-                    const res = stepResults[s.index];
-                    const isPassed = Boolean(res?.passed);
+                    const res = stepHintsEnabled ? stepResults[s.index] : undefined;
+                    const isPassed = stepHintsEnabled && Boolean(res?.passed);
                     const shouldShowError =
+                      stepHintsEnabled &&
                       Boolean(res && !res.passed) &&
                       (Boolean(triggeredSteps[s.index]) || activeStep > s.index);
 
@@ -1417,7 +1439,9 @@ function ExamContent() {
                                   : shouldShowError
                                     ? '· 上一步检查需修正'
                                     : isCurrent
-                                      ? '· 当前操作中'
+                                      ? stepHintsEnabled
+                                        ? '· 当前操作中'
+                                        : '· 当前步骤'
                                       : ''}
                               </span>
                             </div>
@@ -1431,8 +1455,8 @@ function ExamContent() {
                           </p>
                         </button>
 
-                        {/* Action bar on active step */}
-                        {isCurrent && !isPassed && (
+                        {/* Action bar on active step (only rendered when stepHintsEnabled is true) */}
+                        {stepHintsEnabled && isCurrent && !isPassed && (
                           <div className="px-2.5 pb-2.5 flex items-center justify-between gap-2">
                             <button
                               type="button"
@@ -1465,8 +1489,8 @@ function ExamContent() {
                           </div>
                         )}
 
-                        {/* Inline concrete guidance when this step failed check */}
-                        {shouldShowError && res && (
+                        {/* Inline concrete guidance when this step failed check (only when stepHintsEnabled is true) */}
+                        {stepHintsEnabled && shouldShowError && res && (
                           <div className="mx-2.5 mb-2.5 p-2.5 rounded-lg bg-white border border-amber-200 space-y-2 text-[11px]">
                             <div className="flex items-start gap-1.5 text-amber-900 font-semibold">
                               <HelpCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
@@ -1560,7 +1584,7 @@ function ExamContent() {
       )}
 
       {/* In-Page Beginner Demo Modal (avoids triggering anti-cheat tab switch) */}
-      {demoModalData && (
+      {stepHintsEnabled && demoModalData && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-3 sm:p-6">
           <div className="bg-slate-50 border border-slate-200 rounded-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
             <div className="px-4 py-3 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">

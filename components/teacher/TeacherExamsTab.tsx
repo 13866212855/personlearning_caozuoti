@@ -114,6 +114,7 @@ export default function TeacherExamsTab({
   const [antiCheatSwitch, setAntiCheatSwitch] = useState(true);
   const [allowLate, setAllowLate] = useState(false);
   const [allowPracticeRedo, setAllowPracticeRedo] = useState(true);
+  const [allowStepHints, setAllowStepHints] = useState(true);
 
   const loadExams = useCallback(async () => {
     setLoading(true);
@@ -190,6 +191,7 @@ export default function TeacherExamsTab({
     setAntiCheatSwitch(true);
     setAllowLate(false);
     setAllowPracticeRedo(true);
+    setAllowStepHints(true);
     setWizardOpen(true);
     try {
       await loadWizardResources();
@@ -221,6 +223,7 @@ export default function TeacherExamsTab({
           antiCheatSwitch: boolean;
           allowLate: boolean;
           allowPracticeRedo?: boolean;
+          allowStepHints?: boolean;
         };
         questions: Array<FullQuestion & { examScore: number }>;
         assignments: Array<{ targetType: 'class' | 'student'; targetId: string }>;
@@ -239,6 +242,7 @@ export default function TeacherExamsTab({
       setAntiCheatSwitch(detail.exam.antiCheatSwitch);
       setAllowLate(detail.exam.allowLate);
       setAllowPracticeRedo(detail.exam.allowPracticeRedo ?? true);
+      setAllowStepHints(detail.exam.allowStepHints ?? true);
       setSelectedQs(
         detail.questions.map((q) => ({
           questionId: q.id,
@@ -420,6 +424,7 @@ export default function TeacherExamsTab({
         antiCheatSwitch,
         allowLate,
         allowPracticeRedo,
+        allowStepHints,
         publishNow,
         questions: selectedQs.map((q) => ({
           questionId: q.questionId,
@@ -466,6 +471,25 @@ export default function TeacherExamsTab({
       void loadExams();
     } catch (e) {
       setErr(e instanceof Error ? e.message : '更新设置失败');
+    }
+  };
+
+  const handleToggleStepHints = async (exam: TeacherExamSummary) => {
+    setErr('');
+    const nextVal = !(exam.allowStepHints ?? true);
+    try {
+      await portalFetch(`/api/teacher/exams/${exam.id}/step-hints`, {
+        method: 'PATCH',
+        body: JSON.stringify({ allowStepHints: nextVal }),
+      });
+      setMsg(
+        nextVal
+          ? `已开启「${exam.title}」分步提示（学生可点击「完成第*步，检查并进入下一步」查看操作提示）`
+          : `已关闭「${exam.title}」分步提示（学生端已隐藏检查按钮及提示内容）`
+      );
+      void loadExams();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '更新提示开关失败');
     }
   };
 
@@ -678,6 +702,39 @@ export default function TeacherExamsTab({
                       </div>
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap space-x-2.5">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={ex.allowStepHints ?? true}
+                        onClick={() => void handleToggleStepHints(ex)}
+                        className="inline-flex items-center gap-1.5 align-middle mr-1 group"
+                        title="开启时，学生端可展示「完成第*步，检查并进入下一步」与步骤提示；关闭后学生端无法展开提示"
+                      >
+                        <span
+                          className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                            (ex.allowStepHints ?? true)
+                              ? 'bg-teal-600'
+                              : 'bg-slate-300'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-xs transition-transform ${
+                              (ex.allowStepHints ?? true)
+                                ? 'translate-x-3.5'
+                                : 'translate-x-0.5'
+                            }`}
+                          />
+                        </span>
+                        <span
+                          className={`font-medium ${
+                            (ex.allowStepHints ?? true)
+                              ? 'text-teal-700'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          开启提示
+                        </span>
+                      </button>
                       {ex.status === 'draft' ? (
                         <>
                           <button
@@ -1306,6 +1363,17 @@ export default function TeacherExamsTab({
                       />
                       <span>
                         允许交卷后重做原题练习（学生交卷后可不限次数重做巩固，不改变正式考试成绩）
+                      </span>
+                    </label>
+                    <label className="flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={allowStepHints}
+                        onChange={(e) => setAllowStepHints(e.target.checked)}
+                      />
+                      <span>
+                        开启分步提示（默认开启，允许学生做题时点击「完成第*步，检查并进入下一步」及查看错因教程与操作演示）
                       </span>
                     </label>
                   </div>

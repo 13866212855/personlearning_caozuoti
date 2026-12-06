@@ -309,6 +309,7 @@ function runSchemaAndMigrations(db: Database.Database) {
       anti_cheat_switch INTEGER NOT NULL DEFAULT 1,
       allow_late INTEGER NOT NULL DEFAULT 0,
       allow_practice_redo INTEGER NOT NULL DEFAULT 1,
+      allow_step_hints INTEGER NOT NULL DEFAULT 1,
       status TEXT NOT NULL DEFAULT 'draft',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -388,6 +389,11 @@ function runSchemaAndMigrations(db: Database.Database) {
   if (!hasColumn(db, 'exams', 'allow_practice_redo')) {
     db.exec(
       'ALTER TABLE exams ADD COLUMN allow_practice_redo INTEGER NOT NULL DEFAULT 1'
+    );
+  }
+  if (!hasColumn(db, 'exams', 'allow_step_hints')) {
+    db.exec(
+      'ALTER TABLE exams ADD COLUMN allow_step_hints INTEGER NOT NULL DEFAULT 1'
     );
   }
   db.exec(`
